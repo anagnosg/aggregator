@@ -10,7 +10,9 @@ namespace WeatherAggregator.Api.ErrorHandling;
 /// </summary>
 public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
 {
-    /// <summary>Writes the error response for the exception.</summary>
+    /// <summary>
+    /// Writes the error response for the exception.
+    /// </summary>
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
         var (statusCode, response) = exception switch
@@ -26,14 +28,18 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
         return true;
     }
 
-    /// <summary>One error entry per failed rule.</summary>
+    /// <summary>
+    /// One error entry per failed rule.
+    /// </summary>
     private static ErrorResponse FromValidation(ValidationException exception)
     {
         var details = exception.Errors.Select(ErrorDetail.From).ToList();
         return ErrorResponse.FromDetails(details, exception.Message);
     }
 
-    /// <summary>Logs the exception; returns <c>INTERNAL_ERROR</c> with the stack trace.</summary>
+    /// <summary>
+    /// Logs the exception; returns <c>INTERNAL_ERROR</c> with the stack trace.
+    /// </summary>
     private ErrorResponse FromUnexpected(Exception exception)
     {
         logger.LogError(exception, "Unhandled exception");

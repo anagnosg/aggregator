@@ -1,6 +1,8 @@
 namespace WeatherAggregator.Api.ErrorHandling;
 
-/// <summary>Every error this API returns. Each case has its own code.</summary>
+/// <summary>
+/// Every error this API returns. Each case has its own code.
+/// </summary>
 public static class Errors
 {
     // Validation of the forecast query.
@@ -20,7 +22,9 @@ public static class Errors
 
     public static readonly Error TimeRangeInvalid = new("TIME_RANGE_INVALID", "from must not be after to.");
 
-    /// <summary>Unknown provider; the description lists the known ones.</summary>
+    /// <summary>
+    /// Unknown provider; the description lists the known ones.
+    /// </summary>
     public static Error ProviderUnknown(IEnumerable<string> knownProviders) =>
         new("PROVIDER_UNKNOWN", $"provider must be one of: {string.Join(", ", knownProviders)}.");
 
@@ -34,6 +38,8 @@ public static class Errors
 
     public static readonly Error InternalError = new("INTERNAL_ERROR", "An unexpected error occurred.");
 
-    /// <summary>Any other HTTP error status without a body, e.g. 415.</summary>
+    /// <summary>
+    /// Any other HTTP error status without a body, e.g. 415.
+    /// </summary>
     public static Error HttpError(string reasonPhrase) => new("HTTP_ERROR", reasonPhrase);
 }

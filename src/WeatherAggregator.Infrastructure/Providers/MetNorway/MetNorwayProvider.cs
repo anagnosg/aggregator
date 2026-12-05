@@ -18,7 +18,9 @@ public sealed class MetNorwayProvider(HttpClient client) : IWeatherProvider
 
     public string Key => "met-norway";
 
-    /// <summary>Fetches the <c>compact</c> forecast and maps its time steps.</summary>
+    /// <summary>
+    /// Fetches the <c>compact</c> forecast and maps its time steps.
+    /// </summary>
     public async Task<IReadOnlyList<ForecastPoint>> GetForecastAsync(double latitude, double longitude, CancellationToken cancellationToken)
     {
         var uri = $"weatherapi/locationforecast/2.0/compact?lat={Coordinates.Format(latitude)}&lon={Coordinates.Format(longitude)}";
@@ -30,7 +32,9 @@ public sealed class MetNorwayProvider(HttpClient client) : IWeatherProvider
         return ToPoints(forecast.Properties.Timeseries);
     }
 
-    /// <summary>One point per time step with both values.</summary>
+    /// <summary>
+    /// One point per time step with both values.
+    /// </summary>
     private List<ForecastPoint> ToPoints(IReadOnlyList<MetNorwayTimeStep> timeseries)
     {
         var points = new List<ForecastPoint>();

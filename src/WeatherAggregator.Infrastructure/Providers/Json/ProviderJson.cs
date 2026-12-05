@@ -2,7 +2,9 @@ using System.Text.Json;
 
 namespace WeatherAggregator.Infrastructure.Providers.Json;
 
-/// <summary>Deserializes provider responses into their typed models.</summary>
+/// <summary>
+/// Deserializes provider responses into their typed models.
+/// </summary>
 internal static class ProviderJson
 {
     // A missing required property or a null where the model does not allow one is a format change:
@@ -14,7 +16,9 @@ internal static class ProviderJson
         Converters = { new LenientNumberConverter() },
     };
 
-    /// <summary>Reads the body as JSON whatever its Content-Type (7Timer answers with text/plain).</summary>
+    /// <summary>
+    /// Reads the body as JSON whatever its Content-Type (7Timer answers with text/plain).
+    /// </summary>
     public static async Task<T> ReadAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);

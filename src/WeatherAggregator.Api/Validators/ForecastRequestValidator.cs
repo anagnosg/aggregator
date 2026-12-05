@@ -5,7 +5,9 @@ using WeatherAggregator.Core.Services;
 
 namespace WeatherAggregator.Api.Validators;
 
-/// <summary>Rules for the query of <c>GET /api/v1/forecasts</c>. Every rule has its own error code.</summary>
+/// <summary>
+/// Rules for the query of <c>GET /api/v1/forecasts</c>. Every rule has its own error code.
+/// </summary>
 public sealed class ForecastRequestValidator : AbstractValidator<ForecastRequest>
 {
     public ForecastRequestValidator(ForecastAggregator aggregator)

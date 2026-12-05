@@ -6,14 +6,18 @@ using WeatherAggregator.Infrastructure.Providers.Json;
 
 namespace WeatherAggregator.Infrastructure.Providers.OpenMeteo;
 
-/// <summary>Hourly forecast from Open-Meteo, 7 days by default. https://open-meteo.com/en/docs</summary>
+/// <summary>
+/// Hourly forecast from Open-Meteo, 7 days by default. https://open-meteo.com/en/docs
+/// </summary>
 public sealed class OpenMeteoProvider(HttpClient client) : IWeatherProvider
 {
     public static readonly Uri BaseAddress = new("https://api.open-meteo.com/");
 
     public string Key => "open-meteo";
 
-    /// <summary>Fetches hourly temperature and humidity in UTC.</summary>
+    /// <summary>
+    /// Fetches hourly temperature and humidity in UTC.
+    /// </summary>
     public async Task<IReadOnlyList<ForecastPoint>> GetForecastAsync(double latitude, double longitude, CancellationToken cancellationToken)
     {
         var uri = $"v1/forecast?latitude={Coordinates.Format(latitude)}&longitude={Coordinates.Format(longitude)}"
@@ -26,7 +30,9 @@ public sealed class OpenMeteoProvider(HttpClient client) : IWeatherProvider
         return ToPoints(forecast.Hourly);
     }
 
-    /// <summary>One point per hour with both values; throws if the arrays differ in length.</summary>
+    /// <summary>
+    /// One point per hour with both values; throws if the arrays differ in length.
+    /// </summary>
     private List<ForecastPoint> ToPoints(OpenMeteoHourly hourly)
     {
         if (hourly.Temperature.Count != hourly.Time.Count || hourly.RelativeHumidity.Count != hourly.Time.Count)
@@ -48,7 +54,9 @@ public sealed class OpenMeteoProvider(HttpClient client) : IWeatherProvider
         return points;
     }
 
-    /// <summary>Times have no offset; they are UTC because we ask for <c>timezone=UTC</c>.</summary>
+    /// <summary>
+    /// Times have no offset; they are UTC because we ask for <c>timezone=UTC</c>.
+    /// </summary>
     private static DateTimeOffset ParseUtc(string time) =>
         DateTimeOffset.Parse(time, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
 }

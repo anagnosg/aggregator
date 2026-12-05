@@ -9,7 +9,9 @@ namespace WeatherAggregator.Api.ModelBinding;
 /// </summary>
 public sealed class UtcDateTimeOffsetModelBinder : IModelBinder
 {
-    /// <summary>Binds a valid timestamp ending in <c>Z</c>; otherwise adds a model error.</summary>
+    /// <summary>
+    /// Binds a valid timestamp ending in <c>Z</c>; otherwise adds a model error.
+    /// </summary>
     public Task BindModelAsync(ModelBindingContext bindingContext)
     {
         var value = bindingContext.ValueProvider.GetValue(bindingContext.ModelName);

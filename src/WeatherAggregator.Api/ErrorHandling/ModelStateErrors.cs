@@ -10,7 +10,9 @@ namespace WeatherAggregator.Api.ErrorHandling;
 /// </summary>
 public static class ModelStateErrors
 {
-    /// <summary>A 400 with one <c>INVALID_FORMAT</c> entry per rejected parameter.</summary>
+    /// <summary>
+    /// A 400 with one <c>INVALID_FORMAT</c> entry per rejected parameter.
+    /// </summary>
     public static IActionResult CreateResponse(ActionContext context)
     {
         var details = context.ModelState
@@ -23,7 +25,9 @@ public static class ModelStateErrors
         return new BadRequestObjectResult(ErrorResponse.FromDetails(details, devMessage));
     }
 
-    /// <summary>The binder's message, or a generic one if empty.</summary>
+    /// <summary>
+    /// The binder's message, or a generic one if empty.
+    /// </summary>
     private static ErrorDetail ToDetail(string key, ModelStateEntry entry)
     {
         var message = entry.Errors[0].ErrorMessage;

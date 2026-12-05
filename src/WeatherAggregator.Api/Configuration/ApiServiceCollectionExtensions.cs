@@ -8,10 +8,14 @@ using WeatherAggregator.Api.Validators;
 
 namespace WeatherAggregator.Api.Configuration;
 
-/// <summary>Registers the services of the Api project.</summary>
+/// <summary>
+/// Registers the services of the Api project.
+/// </summary>
 public static class ApiServiceCollectionExtensions
 {
-    /// <summary>Adds controllers, JSON settings, validators, error handling and OpenAPI.</summary>
+    /// <summary>
+    /// Adds controllers, JSON settings, validators, error handling and OpenAPI.
+    /// </summary>
     public static IServiceCollection AddApi(this IServiceCollection services)
     {
         services

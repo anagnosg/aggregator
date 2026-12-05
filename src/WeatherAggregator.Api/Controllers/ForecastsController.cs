@@ -6,12 +6,16 @@ using WeatherAggregator.Core.Services;
 
 namespace WeatherAggregator.Api.Controllers;
 
-/// <summary>The forecast endpoint.</summary>
+/// <summary>
+/// The forecast endpoint.
+/// </summary>
 [ApiController]
 [Route("api/v1/forecasts")]
 public sealed class ForecastsController(ForecastAggregator aggregator, IValidator<ForecastRequest> validator) : ControllerBase
 {
-    /// <summary>Forecasts from all providers, or one, combined into one filtered and sorted list.</summary>
+    /// <summary>
+    /// Forecasts from all providers, or one, combined into one filtered and sorted list.
+    /// </summary>
     /// <response code="200">At least one selected provider returned data.</response>
     /// <response code="400">Invalid query.</response>
     /// <response code="503">No selected provider returned data.</response>
