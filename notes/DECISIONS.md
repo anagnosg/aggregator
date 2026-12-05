@@ -50,7 +50,7 @@
 
 Ξεκινάμε με ένα κοινό default fresh TTL για όλους τους providers, που διαβάζεται από configuration ώστε να διαφέρει ανά περιβάλλον: κανονική τιμή στο `appsettings.json` για production και πολύ μικρή στο `appsettings.Development.json`, ώστε στο develop να βλέπουμε γρήγορα νέες κλήσεις.
 
-Οι ρυθμίσεις των providers ζουν στην ενότητα `Providers` (όχι `Forecasts`, γιατί αφορούν τις πηγές): `Providers:Timeout` (8 s, όριο 1 s–1 λεπτό), `Providers:CacheFreshTtl` (production 30 λεπτά, development 30 s, όριο 1 s–1 ημέρα) και `Providers:MetNorway:UserAgent` (υποχρεωτικό). Ρυθμίσεις ανά provider θα μπαίνουν ως `Providers:<Provider>:...`. Οι τιμές ελέγχονται στην εκκίνηση (`ValidateOnStart`)· λάθος τιμή σταματά το API με μήνυμα που ονομάζει τη ρύθμιση. Το ελάχιστο 3 ωρών του MET και τα όρια του `limit` μένουν στον κώδικα, γιατί είναι κανόνας provider και μέρος του contract αντίστοιχα. Αργότερα: TTL ανά provider και, για το MET Norway, διάρκεια από το `Expires` της απάντησης. Ο τρέχων adapter του MET εφαρμόζει ελάχιστο 3 ωρών· ο κανόνας επιβεβαιώθηκε στο FAQ του MET (βλ. «Όροι χρήσης και όρια providers»).
+Οι ρυθμίσεις των providers ζουν στην ενότητα `Providers` (όχι `Forecasts`, γιατί αφορούν τις πηγές): `Providers:CacheFreshTtl` (production 30 λεπτά, development 30 s, όριο 1 s–1 ημέρα) και `Providers:MetNorway:UserAgent` (υποχρεωτικό). Τα timeouts και τα retries είναι στο `Providers:Resilience` (βλ. «Βήμα 3: ανθεκτικότητα»)· το αρχικό `Providers:Timeout` αφαιρέθηκε. Ρυθμίσεις ανά provider θα μπαίνουν ως `Providers:<Provider>:...`. Οι τιμές ελέγχονται στην εκκίνηση (`ValidateOnStart`)· λάθος τιμή σταματά το API με μήνυμα που ονομάζει τη ρύθμιση. Το ελάχιστο 3 ωρών του MET και τα όρια του `limit` μένουν στον κώδικα, γιατί είναι κανόνας provider και μέρος του contract αντίστοιχα. Αργότερα: TTL ανά provider και, για το MET Norway, διάρκεια από το `Expires` της απάντησης. Ο τρέχων adapter του MET εφαρμόζει ελάχιστο 3 ωρών· ο κανόνας επιβεβαιώθηκε στο FAQ του MET (βλ. «Όροι χρήσης και όρια providers»).
 
 ## 2026-12-05 — Καταστάσεις provider και HTTP status του `GET /api/v1/forecasts`
 
@@ -221,19 +221,21 @@
 - [x] **HTTP status.** Το ορίζει το exception: `ValidationException` → `400`, `AppException(error, statusCode)` → το δικό του, οτιδήποτε άλλο → `500`. Το `503` το πετάει ο controller όταν όλοι οι providers είναι `unavailable`· το Core μένει χωρίς HTTP.
 - [x] **Υλοποίηση.** Φάκελος `Api/ErrorHandling/` (όχι `Errors/`, γιατί το namespace θα συγκρουόταν με την κλάση `Errors`): `Error`, `Errors`, `AppException`, `GlobalExceptionHandler`, `ModelStateErrors` (400 του binder), `StatusCodeErrors` (404, 405 και άλλα χωρίς body → `HTTP_ERROR`). `ErrorResponse` και `ErrorDetail` στο `Api/Dtos/`. Validator στο `Api/Validators/`.
 
-## Προς απόφαση — Βήμα 3: ανθεκτικότητα
+## 2026-12-05 — Βήμα 3: ανθεκτικότητα
 
-**Κατάσταση:** Πρόταση, δεν έχει αποφασιστεί.
+**Κατάσταση:** Αποφασίστηκε και υλοποιήθηκε. Ίδια όρια για όλους τους providers. Μένουν τα tests (όταν ενεργοποιηθούν).
 
-Υπάρχουν ήδη: timeout ανά κλήση (`Providers:Timeout`), απομόνωση αποτυχίας (ο provider γίνεται `unavailable`), `503` όταν αποτύχουν όλοι, και το φίλτρο `provider` δεν αντικαθίσταται από άλλη πηγή. Λείπουν: retries για παροδικά σφάλματα με backoff και `Retry-After`, συνολικό χρονικό όριο, structured logs και tests με fake HTTP handlers (ανάκαμψη, εξάντληση retries, `429`, μόνιμο σφάλμα, timeout).
+Υπήρχαν ήδη: timeout ανά κλήση (το παλιό `Providers:Timeout`), απομόνωση αποτυχίας (ο provider γίνεται `unavailable`), `503` όταν αποτύχουν όλοι, και το φίλτρο `provider` δεν αντικαθίσταται από άλλη πηγή. Λείπουν: retries για παροδικά σφάλματα με backoff και `Retry-After`, συνολικό χρονικό όριο, structured logs και tests με fake HTTP handlers (ανάκαμψη, εξάντληση retries, `429`, μόνιμο σφάλμα, timeout).
 
-- [ ] **Α. Υλοποίηση.** Πρόταση: `Microsoft.Extensions.Http.Resilience` (επίσημη βιβλιοθήκη, πάνω στο Polly: retry, timeout ανά προσπάθεια, συνολικό timeout, circuit breaker, σεβασμός `Retry-After`). Εναλλακτική: δικός μας `DelegatingHandler`.
-- [ ] **Β. Παροδικά σφάλματα.** Πρόταση: retry για `408`, `429`, `5xx`, σφάλμα δικτύου και timeout προσπάθειας. Χωρίς retry για `400`, `401`, `403` (π.χ. `User-Agent` στον MET), `404` και μη αναγνώσιμο JSON (αλλαγή μορφής).
-- [ ] **Γ. Όρια.** Πρόταση: έως 2 retries (3 προσπάθειες), εκθετικό backoff από ~200 ms με jitter, timeout ανά προσπάθεια ~3 s, συνολικό timeout ανά provider 8 s (αντικαθιστά το σημερινό `Providers:Timeout`). Ένα `Retry-After` που ξεπερνά το συνολικό όριο κάνει τον provider αμέσως `unavailable`.
-- [ ] **Δ. Circuit breaker.** Πρόταση: ναι, με ήπιες ρυθμίσεις, ώστε ένας provider που αποτυγχάνει συνεχώς να απαντά αμέσως `unavailable` για λίγο.
-- [ ] **Ε. Configuration.** Πρόταση: όρια retries/timeouts στο `Providers:Resilience:...`, διαφορετικά ανά περιβάλλον· στα tests μηδενικές αναμονές.
-- [ ] **Στ. Σύνδεση με stats (βήμα 5).** Τα stats μετρούν κάθε προσπάθεια· η μέτρηση θα μπει μέσα από τον μηχανισμό retry. Τώρα μόνο στήνουμε το pipeline ώστε να χωρά.
-- [ ] **Ζ. Structured logs.** Provider, σφάλμα ή status code, αριθμός προσπάθειας, διάρκεια. Δεν υπάρχουν credentials για απόκρυψη.
+- [x] **Α. Υλοποίηση.** `Microsoft.Extensions.Http.Resilience` 11.0.1 (standard pipeline) (επίσημη βιβλιοθήκη, πάνω στο Polly: retry, timeout ανά προσπάθεια, συνολικό timeout, circuit breaker, σεβασμός `Retry-After`). Εναλλακτική: δικός μας `DelegatingHandler`.
+- [x] **Β. Παροδικά σφάλματα.** Retry για `408`, `429`, `5xx`, σφάλμα δικτύου και timeout προσπάθειας. Χωρίς retry για `400`, `401`, `403` (π.χ. `User-Agent` στον MET), `404` και μη αναγνώσιμο JSON (αλλαγή μορφής).
+- [x] **Γ. Όρια.** Έως 2 retries (3 προσπάθειες), εκθετικό backoff από ~200 ms με jitter, timeout ανά προσπάθεια ~3 s, συνολικό timeout ανά provider 8 s (αντικαθιστά το σημερινό `Providers:Timeout`). Ένα `Retry-After` που ξεπερνά το συνολικό όριο κάνει τον provider αμέσως `unavailable`.
+  - **Μέτρηση 2026-12-05** (Αθήνα, 5 κλήσεις ανά provider, από Ελλάδα): Open-Meteo 0,17–0,29 s· MET Norway 0,20–0,22 s (gzip, ~2,9 KB)· 7Timer 0,19–1,74 s, με μεγάλη διακύμανση (~15 KB). Όλες `200`.
+- [x] **Δ. Circuit breaker.** Ανά provider: ανοίγει όταν αποτυγχάνει ≥ 50% από ≥ 5 κλήσεις μέσα σε 30 s· μένει ανοιχτός 15 s και ο provider απαντά αμέσως `unavailable`. Οι τιμές είναι στο config.
+- [x] **Ε. Configuration.** `Providers:Resilience` (`MaxRetries`, `BaseDelay`, `AttemptTimeout`, `TotalTimeout`) και `Providers:Resilience:CircuitBreaker` (`FailureRatio`, `MinimumThroughput`, `SamplingDuration`, `BreakDuration`)· επικύρωση στην εκκίνηση, μαζί με `AttemptTimeout` < `TotalTimeout` και `SamplingDuration` ≥ 2 × `AttemptTimeout`. Το `Providers:Timeout` αφαιρέθηκε· το `HttpClient.Timeout` είναι άπειρο, γιατί τα timeouts τα κρατά το pipeline. Στα tests μηδενικές αναμονές.
+- [x] **Στ. Σύνδεση με stats (βήμα 5).** Τα stats μετρούν κάθε προσπάθεια· η μέτρηση θα μπει μέσα από τον μηχανισμό retry. Τώρα μόνο στήνουμε το pipeline ώστε να χωρά.
+- [x] **Ζ. Structured logs.** Τα γράφει η βιβλιοθήκη για κάθε προσπάθεια, retry, timeout και άνοιγμα του circuit (provider, αριθμός προσπάθειας, αιτία, διάρκεια)· ο aggregator κρατά το warning για `unavailable`. Δεν υπάρχουν credentials για απόκρυψη.
+- **Smoke test 2026-12-05:** κανονική κλήση `200` σε ~0,5 s· με provider που δεν απαντά, το 1ο αίτημα `503` στα ~8,1 s (3 s + 3 s + κόψιμο από το συνολικό όριο), το 2ο ανοίγει τον circuit breaker (~6,3 s), το 3ο `503` αμέσως (~5 ms).
 
 ## 2026-12-05 — Τέσσερις υποψήφιοι providers
 

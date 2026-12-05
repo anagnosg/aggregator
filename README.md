@@ -61,7 +61,13 @@ Format errors (`INVALID_FORMAT`) are reported before the other rules run, so a q
 
 ## Resilience
 
-Provider failures are logged and do not stop successful providers. Each outbound provider request has a configurable HTTP timeout (`Providers:Timeout`, default 8 seconds). Caching (including MET Norway's `Expires` and `If-Modified-Since` rules), retries, stale fallback and request statistics are planned and not implemented yet; until the cache is in place every request calls the providers.
+Providers are called in parallel, and a failing provider never stops the others: it is logged and reported as `unavailable`. Every provider call goes through a resilience pipeline (`Microsoft.Extensions.Http.Resilience`):
+
+- **Retries** only for transient errors: `408`, `429`, `5xx`, network errors and attempt timeouts. Default 2 retries, exponential backoff from 200 ms with jitter; a `Retry-After` header is respected. Errors such as `400`, `403` or `404`, and responses that cannot be read, are not retried.
+- **Timeouts:** 3 seconds per attempt and 8 seconds for the whole call, retries included. Because providers run in parallel, a request takes at most about 8 seconds.
+- **Circuit breaker** per provider: when at least half of at least 5 calls fail within 30 seconds, the provider is reported `unavailable` at once for 15 seconds.
+
+Retries and circuit breaker events are logged with the provider, attempt number and reason. Caching (including MET Norway's `Expires` and `If-Modified-Since` rules), stale fallback and request statistics are planned and not implemented yet; until the cache is in place every request calls the providers.
 
 ## Project structure
 
@@ -79,7 +85,14 @@ Provider settings live in the `Providers` section of `appsettings.json`. `appset
 
 | Setting | Production default | Development | Rule |
 | --- | --- | --- | --- |
-| `Providers:Timeout` | `00:00:08` | inherited | 1 second to 1 minute; HTTP timeout of one outbound request. |
+| `Providers:Resilience:MaxRetries` | `2` | inherited | 1 to 5; retries after the first attempt, transient errors only. |
+| `Providers:Resilience:BaseDelay` | `00:00:00.200` | inherited | 0 to 5 seconds; first retry delay, growing exponentially with jitter. |
+| `Providers:Resilience:AttemptTimeout` | `00:00:03` | inherited | 1 second to 1 minute; shorter than `TotalTimeout`. |
+| `Providers:Resilience:TotalTimeout` | `00:00:08` | inherited | 1 second to 1 minute; one provider call, all attempts included. |
+| `Providers:Resilience:CircuitBreaker:FailureRatio` | `0.5` | inherited | 0.01 to 1; share of failed calls that opens the circuit. |
+| `Providers:Resilience:CircuitBreaker:MinimumThroughput` | `5` | inherited | 2 to 1000; calls needed before the circuit can open. |
+| `Providers:Resilience:CircuitBreaker:SamplingDuration` | `00:00:30` | inherited | 1 second to 10 minutes; at least twice `AttemptTimeout`. |
+| `Providers:Resilience:CircuitBreaker:BreakDuration` | `00:00:15` | inherited | 1 second to 10 minutes; how long an open circuit fails calls at once. |
 | `Providers:CacheFreshTtl` | `00:30:00` | `00:00:30` | 1 second to 1 day; how long a cached provider response counts as fresh (used by the provider cache). |
 | `Providers:MetNorway:UserAgent` | project identifier | inherited | Required; MET Norway returns `403` without an identifying User-Agent. |
 

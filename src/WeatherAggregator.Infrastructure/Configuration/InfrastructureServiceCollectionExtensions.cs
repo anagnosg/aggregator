@@ -1,7 +1,9 @@
 using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
+using Polly;
 using WeatherAggregator.Core.Abstractions;
 using WeatherAggregator.Infrastructure.Providers.MetNorway;
 using WeatherAggregator.Infrastructure.Providers.OpenMeteo;
@@ -19,13 +21,7 @@ public static class InfrastructureServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddWeatherProviders(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddOptions<ProvidersOptions>()
-            .Bind(configuration.GetSection(ProvidersOptions.SectionName))
-            .ValidateDataAnnotations()
-            .Validate(
-                o => !string.IsNullOrWhiteSpace(o.MetNorway.UserAgent),
-                "Providers:MetNorway:UserAgent is required: MET Norway rejects requests without an identifying User-Agent.")
-            .ValidateOnStart();
+        services.AddProvidersOptions(configuration);
 
         services.AddProvider<OpenMeteoProvider>(OpenMeteoProvider.BaseAddress);
 
@@ -44,7 +40,27 @@ public static class InfrastructureServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers the provider's typed HttpClient and exposes it as <see cref="IWeatherProvider"/>.
+    /// Binds the <c>Providers</c> section and validates it at startup.
+    /// </summary>
+    private static void AddProvidersOptions(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<ProvidersOptions>()
+            .Bind(configuration.GetSection(ProvidersOptions.SectionName))
+            .ValidateDataAnnotations()
+            .Validate(
+                o => !string.IsNullOrWhiteSpace(o.MetNorway.UserAgent),
+                "Providers:MetNorway:UserAgent is required: MET Norway rejects requests without an identifying User-Agent.")
+            .Validate(
+                o => o.Resilience.AttemptTimeout < o.Resilience.TotalTimeout,
+                "Providers:Resilience:AttemptTimeout must be shorter than TotalTimeout.")
+            .Validate(
+                o => o.Resilience.CircuitBreaker.SamplingDuration >= o.Resilience.AttemptTimeout * 2,
+                "Providers:Resilience:CircuitBreaker:SamplingDuration must be at least twice AttemptTimeout.")
+            .ValidateOnStart();
+    }
+
+    /// <summary>
+    /// Registers the provider's typed HttpClient with the resilience pipeline and exposes it as <see cref="IWeatherProvider"/>.
     /// </summary>
     private static IHttpClientBuilder AddProvider<TProvider>(
         this IServiceCollection services,
@@ -54,12 +70,38 @@ public static class InfrastructureServiceCollectionExtensions
     {
         services.AddTransient<IWeatherProvider>(sp => sp.GetRequiredService<TProvider>());
 
-        return services.AddHttpClient<TProvider>((sp, client) =>
+        var builder = services.AddHttpClient<TProvider>((sp, client) =>
         {
             var options = sp.GetRequiredService<IOptions<ProvidersOptions>>().Value;
             client.BaseAddress = baseAddress;
-            client.Timeout = options.Timeout;
+            // The resilience pipeline owns the timeouts; a client timeout would cut the retries short.
+            client.Timeout = Timeout.InfiniteTimeSpan;
             configure?.Invoke(options, client);
         });
+
+        builder.AddStandardResilienceHandler().Configure(ApplyResilience);
+
+        return builder;
+    }
+
+    /// <summary>
+    /// Copies <see cref="ResilienceOptions"/> into the standard pipeline: total timeout, retry, circuit breaker, attempt timeout.
+    /// </summary>
+    private static void ApplyResilience(HttpStandardResilienceOptions pipeline, IServiceProvider services)
+    {
+        var options = services.GetRequiredService<IOptions<ProvidersOptions>>().Value.Resilience;
+
+        pipeline.TotalRequestTimeout.Timeout = options.TotalTimeout;
+        pipeline.AttemptTimeout.Timeout = options.AttemptTimeout;
+
+        pipeline.Retry.MaxRetryAttempts = options.MaxRetries;
+        pipeline.Retry.Delay = options.BaseDelay;
+        pipeline.Retry.BackoffType = DelayBackoffType.Exponential;
+        pipeline.Retry.UseJitter = true;
+
+        pipeline.CircuitBreaker.FailureRatio = options.CircuitBreaker.FailureRatio;
+        pipeline.CircuitBreaker.MinimumThroughput = options.CircuitBreaker.MinimumThroughput;
+        pipeline.CircuitBreaker.SamplingDuration = options.CircuitBreaker.SamplingDuration;
+        pipeline.CircuitBreaker.BreakDuration = options.CircuitBreaker.BreakDuration;
     }
 }
