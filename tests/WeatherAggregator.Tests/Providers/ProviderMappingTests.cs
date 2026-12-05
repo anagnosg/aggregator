@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 using WeatherAggregator.Api.Providers;
 
-namespace WeatherAggregator.Tests;
+namespace WeatherAggregator.Tests.Providers;
 
 public sealed class ProviderMappingTests
 {
