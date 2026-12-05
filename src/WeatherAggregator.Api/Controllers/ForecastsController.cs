@@ -1,12 +1,14 @@
+using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using WeatherAggregator.Api.Dtos;
+using WeatherAggregator.Api.ErrorHandling;
 using WeatherAggregator.Core.Services;
 
 namespace WeatherAggregator.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/forecasts")]
-public sealed class ForecastsController(ForecastAggregator aggregator) : ControllerBase
+public sealed class ForecastsController(ForecastAggregator aggregator, IValidator<ForecastRequest> validator) : ControllerBase
 {
     /// <summary>Forecasts from all providers, or one, combined into one filtered and sorted list.</summary>
     /// <response code="200">At least one selected provider returned data.</response>
@@ -14,22 +16,19 @@ public sealed class ForecastsController(ForecastAggregator aggregator) : Control
     /// <response code="503">No selected provider returned data.</response>
     [HttpGet]
     [ProducesResponseType<ForecastResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ForecastResponse>(StatusCodes.Status503ServiceUnavailable)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status503ServiceUnavailable)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<ForecastResponse>> Get([FromQuery] ForecastRequest request, CancellationToken cancellationToken)
     {
-        if (request.Provider is { Length: > 0 } provider && !aggregator.HasProvider(provider))
-        {
-            var known = string.Join(", ", aggregator.ProviderKeys);
-            ModelState.AddModelError(nameof(request.Provider), $"Unknown provider '{provider}'. Known providers: {known}.");
-            return ValidationProblem(ModelState);
-        }
+        await validator.ValidateAndThrowAsync(request, cancellationToken);
 
         var result = await aggregator.GetForecastsAsync(request.ToQuery(), cancellationToken);
-        var response = ForecastResponse.From(result);
 
-        return result.AllUnavailable
-            ? StatusCode(StatusCodes.Status503ServiceUnavailable, response)
-            : Ok(response);
+        if (result.AllUnavailable)
+        {
+            throw new AppException(Errors.ProvidersUnavailable, StatusCodes.Status503ServiceUnavailable);
+        }
+        return Ok(ForecastResponse.From(result));
     }
 }

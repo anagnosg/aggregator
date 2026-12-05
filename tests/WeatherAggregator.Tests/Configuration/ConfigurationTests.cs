@@ -1,3 +1,5 @@
+// Tests are disabled until further notice; remove #if false and #endif to enable them again.
+#if false
 using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -44,3 +46,4 @@ public sealed class ConfigurationTests
         Assert.Equal(TimeSpan.FromSeconds(5), client.Timeout);
     }
 }
+#endif

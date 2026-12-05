@@ -198,6 +198,41 @@
 - Η γραμμή `public partial class Program;` αφαιρέθηκε· στο .NET 10 το ASP.NET Core τη δημιουργεί αυτόματα.
 - Ο διαχωρισμός του `ForecastAggregator` (κλήσεις providers ξεχωριστά από φίλτρα/sort/limit) θα σχεδιαστεί αργότερα.
 
+## Προς απόφαση — Validation και κοινό error model
+
+**Κατάσταση:** Υλοποιήθηκε· μένει το περιεχόμενο του `503`.
+
+Αποφασίστηκαν: FluentValidation· validators στο `Api/Validators/`· ο controller καλεί **validate and throw**· τα validation attributes και το `IValidatableObject` φεύγουν από τα DTOs· τα όρια γράφονται στις περιγραφές των πεδίων για το OpenAPI. Κάθε σφάλμα επιστρέφει κοινό error model με `code`, `message`, `devMessage`, και κάθε περίπτωση έχει δικό της code.
+
+Προς απόφαση:
+
+- [x] **Παράμετρος `provider`.** Μένει όπως είναι, μαζί με τον έλεγχο για άγνωστο provider.
+- [x] **Πάντα error model.** Κάθε απάντηση σφάλματος, και τα `500`, `404` και `405` του framework, έχει το κοινό error model.
+- [x] **Μορφή error model.** `{ "code", "message", "devMessage", "errors": [ { "code", "field", "message" } ] }`· η λίστα `errors` μόνο όταν υπάρχουν πολλά λάθη (validation).
+- [x] **Ονόματα.** `Error`, `Errors` (κατάλογος και factory), `AppException`, `ErrorResponse`, `ErrorDetail`, `GlobalExceptionHandler`.
+- [x] **Error = code + description.** Χωρίς `ErrorKind` ή άλλη κατηγορία.
+- [x] **Codes ως strings**, π.χ. `LATITUDE_OUT_OF_RANGE`, σε κεντρικό κατάλογο.
+- [x] **`devMessage`:** σε όλα τα περιβάλλοντα. Stack trace (`exception.ToString()`) μόνο στα απρόβλεπτα σφάλματα (500)· στα αναμενόμενα (validation, `AppException`) μόνο το message.
+- [ ] **`503`:** το περιεχόμενο (π.χ. ποιοι providers απέτυχαν) θα αποφασιστεί αργότερα.
+- [x] **Tests:** όλα σε σχόλια μέχρι νεωτέρας.
+- [x] **Λάθη μορφής από τους binders** (`latitude=abc`, `sort=price`, `from` χωρίς `Z`): μετατρέπονται στο ίδιο error model μέσω του `InvalidModelStateResponseFactory`, με ένα γενικό code `INVALID_FORMAT` ανά πεδίο. Ξεχωριστά codes ανά τύπο ίσως αργότερα.
+- [x] **HTTP status.** Το ορίζει το exception: `ValidationException` → `400`, `AppException(error, statusCode)` → το δικό του, οτιδήποτε άλλο → `500`. Το `503` το πετάει ο controller όταν όλοι οι providers είναι `unavailable`· το Core μένει χωρίς HTTP.
+- [x] **Υλοποίηση.** Φάκελος `Api/ErrorHandling/` (όχι `Errors/`, γιατί το namespace θα συγκρουόταν με την κλάση `Errors`): `Error`, `Errors`, `AppException`, `GlobalExceptionHandler`, `ModelStateErrors` (400 του binder), `StatusCodeErrors` (404, 405 και άλλα χωρίς body → `HTTP_ERROR`). `ErrorResponse` και `ErrorDetail` στο `Api/Dtos/`. Validator στο `Api/Validators/`.
+
+## Προς απόφαση — Βήμα 3: ανθεκτικότητα
+
+**Κατάσταση:** Πρόταση, δεν έχει αποφασιστεί.
+
+Υπάρχουν ήδη: timeout ανά κλήση (`Providers:Timeout`), απομόνωση αποτυχίας (ο provider γίνεται `unavailable`), `503` όταν αποτύχουν όλοι, και το φίλτρο `provider` δεν αντικαθίσταται από άλλη πηγή. Λείπουν: retries για παροδικά σφάλματα με backoff και `Retry-After`, συνολικό χρονικό όριο, structured logs και tests με fake HTTP handlers (ανάκαμψη, εξάντληση retries, `429`, μόνιμο σφάλμα, timeout).
+
+- [ ] **Α. Υλοποίηση.** Πρόταση: `Microsoft.Extensions.Http.Resilience` (επίσημη βιβλιοθήκη, πάνω στο Polly: retry, timeout ανά προσπάθεια, συνολικό timeout, circuit breaker, σεβασμός `Retry-After`). Εναλλακτική: δικός μας `DelegatingHandler`.
+- [ ] **Β. Παροδικά σφάλματα.** Πρόταση: retry για `408`, `429`, `5xx`, σφάλμα δικτύου και timeout προσπάθειας. Χωρίς retry για `400`, `401`, `403` (π.χ. `User-Agent` στον MET), `404` και μη αναγνώσιμο JSON (αλλαγή μορφής).
+- [ ] **Γ. Όρια.** Πρόταση: έως 2 retries (3 προσπάθειες), εκθετικό backoff από ~200 ms με jitter, timeout ανά προσπάθεια ~3 s, συνολικό timeout ανά provider 8 s (αντικαθιστά το σημερινό `Providers:Timeout`). Ένα `Retry-After` που ξεπερνά το συνολικό όριο κάνει τον provider αμέσως `unavailable`.
+- [ ] **Δ. Circuit breaker.** Πρόταση: ναι, με ήπιες ρυθμίσεις, ώστε ένας provider που αποτυγχάνει συνεχώς να απαντά αμέσως `unavailable` για λίγο.
+- [ ] **Ε. Configuration.** Πρόταση: όρια retries/timeouts στο `Providers:Resilience:...`, διαφορετικά ανά περιβάλλον· στα tests μηδενικές αναμονές.
+- [ ] **Στ. Σύνδεση με stats (βήμα 5).** Τα stats μετρούν κάθε προσπάθεια· η μέτρηση θα μπει μέσα από τον μηχανισμό retry. Τώρα μόνο στήνουμε το pipeline ώστε να χωρά.
+- [ ] **Ζ. Structured logs.** Provider, σφάλμα ή status code, αριθμός προσπάθειας, διάρκεια. Δεν υπάρχουν credentials για απόκρυψη.
+
 ## 2026-12-05 — Τέσσερις υποψήφιοι providers
 
 **Κατάσταση:** Ιστορική πρόταση, αντικαταστάθηκε από την παραπάνω απόφαση. Οι όροι χρήσης πρέπει να επιβεβαιωθούν πριν από τις πραγματικές integrations.

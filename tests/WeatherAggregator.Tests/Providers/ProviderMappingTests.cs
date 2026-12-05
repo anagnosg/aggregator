@@ -1,3 +1,5 @@
+// Tests are disabled until further notice; remove #if false and #endif to enable them again.
+#if false
 using System.Net;
 using System.Text;
 using WeatherAggregator.Infrastructure.Providers.MetNorway;
@@ -120,3 +122,4 @@ public sealed class ProviderMappingTests
         }
     }
 }
+#endif

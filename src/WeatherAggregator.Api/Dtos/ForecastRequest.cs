@@ -1,42 +1,36 @@
-using System.ComponentModel.DataAnnotations;
 using WeatherAggregator.Core.Domain;
 using WeatherAggregator.Core.Services;
 
 namespace WeatherAggregator.Api.Dtos;
 
-/// <summary>Query parameters of <c>GET /api/v1/forecasts</c>. Invalid values return 400 with validation problem details.</summary>
-public sealed class ForecastRequest : IValidatableObject
+/// <summary>
+/// Query parameters of <c>GET /api/v1/forecasts</c>. The rules live in <c>ForecastRequestValidator</c>;
+/// invalid values return 400 with an error response.
+/// </summary>
+public sealed class ForecastRequest
 {
-    [Required, Range(-90.0, 90.0)]
+    /// <summary>Required latitude, from -90 to 90.</summary>
     public double? Latitude { get; init; }
 
-    [Required, Range(-180.0, 180.0)]
+    /// <summary>Required longitude, from -180 to 180.</summary>
     public double? Longitude { get; init; }
 
-    /// <summary>Optional provider key, e.g. <c>open-meteo</c>; omitted means all providers.</summary>
+    /// <summary>Optional provider key: <c>open-meteo</c>, <c>met-norway</c> or <c>7timer</c>; omitted means all providers.</summary>
     public string? Provider { get; init; }
 
-    /// <summary>Inclusive lower bound, UTC ISO 8601 ending in <c>Z</c>.</summary>
+    /// <summary>Optional inclusive lower bound, UTC ISO 8601 ending in <c>Z</c>; must not be after <c>to</c>.</summary>
     public DateTimeOffset? From { get; init; }
 
-    /// <summary>Inclusive upper bound, UTC ISO 8601 ending in <c>Z</c>.</summary>
+    /// <summary>Optional inclusive upper bound, UTC ISO 8601 ending in <c>Z</c>.</summary>
     public DateTimeOffset? To { get; init; }
 
     /// <summary><c>time_asc</c> (default), <c>time_desc</c>, <c>temperature_asc</c> or <c>temperature_desc</c>.</summary>
     public ForecastSort Sort { get; init; } = ForecastSort.TimeAsc;
 
-    /// <summary>Maximum number of points, applied after filtering and sorting.</summary>
-    [Range(1, 500)]
+    /// <summary>Maximum number of points, from 1 to 500 (default 100), applied after filtering and sorting.</summary>
     public int Limit { get; init; } = 100;
 
-    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
-    {
-        if (From > To)
-        {
-            yield return new ValidationResult("from must not be after to.", [nameof(From), nameof(To)]);
-        }
-    }
-
+    /// <summary>Call only after validation: latitude and longitude are then present.</summary>
     public ForecastQuery ToQuery() => new(Latitude!.Value, Longitude!.Value)
     {
         Provider = string.IsNullOrWhiteSpace(Provider) ? null : Provider,

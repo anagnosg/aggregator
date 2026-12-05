@@ -1,4 +1,5 @@
 using WeatherAggregator.Api.Configuration;
+using WeatherAggregator.Api.ErrorHandling;
 using WeatherAggregator.Core.Configuration;
 using WeatherAggregator.Infrastructure.Configuration;
 
@@ -9,6 +10,10 @@ builder.Services.AddCore();
 builder.Services.AddWeatherProviders(builder.Configuration);
 
 var app = builder.Build();
+
+// GlobalExceptionHandler handles every exception; the empty fallback only satisfies the middleware's setup check.
+app.UseExceptionHandler(_ => { });
+app.UseStatusCodePages(StatusCodeErrors.WriteAsync);
 
 if (app.Environment.IsDevelopment())
 {

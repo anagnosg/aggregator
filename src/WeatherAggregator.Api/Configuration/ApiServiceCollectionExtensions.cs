@@ -1,6 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FluentValidation;
+using Microsoft.AspNetCore.Mvc;
+using WeatherAggregator.Api.ErrorHandling;
 using WeatherAggregator.Api.ModelBinding;
+using WeatherAggregator.Api.Validators;
 
 namespace WeatherAggregator.Api.Configuration;
 
@@ -17,6 +21,12 @@ public static class ApiServiceCollectionExtensions
                 options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower));
             });
 
+        // Values the model binders reject return the common error response instead of problem details.
+        services.Configure<ApiBehaviorOptions>(options =>
+            options.InvalidModelStateResponseFactory = ModelStateErrors.CreateResponse);
+
+        services.AddValidatorsFromAssemblyContaining<ForecastRequestValidator>();
+        services.AddExceptionHandler<GlobalExceptionHandler>();
         services.AddOpenApi();
 
         return services;
