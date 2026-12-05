@@ -1,4 +1,4 @@
-using WeatherAggregator.Core.Services;
+using WeatherAggregator.Core.Models;
 
 namespace WeatherAggregator.Api.Dtos;
 

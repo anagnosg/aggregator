@@ -1,4 +1,4 @@
-namespace WeatherAggregator.Core.Domain;
+namespace WeatherAggregator.Core.Models;
 
 /// <summary>What a provider contributed to a forecast response.</summary>
 public enum ProviderStatus

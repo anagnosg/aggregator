@@ -68,7 +68,7 @@ Provider failures are logged and do not stop successful providers. Each outbound
 | Project | Contents | Depends on |
 | --- | --- | --- |
 | `WeatherAggregator.Api` | Controllers, DTOs exchanged with clients, FluentValidation validators, error handling, model binding, JSON settings, `Program.cs` | Core, Infrastructure |
-| `WeatherAggregator.Core` | Domain (`ForecastPoint`, enums), `IWeatherProvider`, `ForecastAggregator` | — |
+| `WeatherAggregator.Core` | Models (`ForecastPoint`, query and result records, enums), `IWeatherProvider`, `ForecastAggregator` | — |
 | `WeatherAggregator.Infrastructure` | Provider adapters with typed response models, HTTP clients, provider options | Core |
 
 To add a provider, implement `IWeatherProvider` in `Infrastructure/Providers/<Name>/` and add one `AddProvider<T>` line in `InfrastructureServiceCollectionExtensions`. The aggregator, the provider filter and the responses pick it up without other changes.

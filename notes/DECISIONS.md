@@ -175,13 +175,15 @@
 | --- | --- |
 | **Api** — εξαρτάται από Core και Infrastructure | |
 | `Controllers/` | HTTP endpoints· ο controller μόνο δένει το request, καλεί τον aggregator και επιλέγει status code. |
-| `Dtos/` | Τα μοντέλα του API που ανταλλάσσει με τους clients: `ForecastRequest` (query με validation attributes), `ForecastResponse`, `ForecastPointDto`, `ProviderStatusDto`. |
+| `Dtos/` | Τα μοντέλα του API που ανταλλάσσει με τους clients: `ForecastRequest` (query), `ForecastResponse`, `ForecastPointDto`, `ProviderStatusDto`, `ErrorResponse`, `ErrorDetail`. |
+| `Validators/` | FluentValidation validators (`ForecastRequestValidator`). |
+| `ErrorHandling/` | Κατάλογος σφαλμάτων, `AppException`, `GlobalExceptionHandler` και οι απαντήσεις για binder, 404 και 405. |
 | `ModelBinding/` | Binders για UTC timestamps με `Z` και enums σε snake_case (`time_asc`, χωρίς διάκριση πεζών-κεφαλαίων). |
 | `Configuration/` | `AddApi` (controllers, JSON, binders, OpenAPI) και `UtcDateTimeOffsetJsonConverter`. |
 | **Core** — χωρίς εξαρτήσεις από HTTP ή providers | |
-| `Domain/` | `ForecastPoint`, enums `ProviderStatus` και `ForecastSort`. |
+| `Models/` | Τα δεδομένα: `ForecastPoint`, `ForecastQuery`, `ForecastResult`, `ProviderResult`, enums `ProviderStatus` και `ForecastSort`. (Παλιότερα `Domain/`· μετονομάστηκε, και τα τρία records ήρθαν από το `Services/`.) |
 | `Abstractions/` | `IWeatherProvider`. |
-| `Services/` | `ForecastAggregator`, `ForecastQuery`, `ForecastResult`, `ProviderResult`· αργότερα cache και στατιστικά. |
+| `Services/` | Η λογική: `ForecastAggregator`· αργότερα cache και στατιστικά. |
 | `Configuration/` | `AddCore`. |
 | **Infrastructure** — εξαρτάται από Core | |
 | `Providers/<Provider>/` | Adapter και typed μοντέλο απάντησης ανά provider. |
@@ -191,7 +193,7 @@
 Άλλες αποφάσεις του ίδιου refactoring:
 
 - **Enums αντί για strings:** `ProviderStatus` και `ForecastSort`. Στο JSON βγαίνουν ως snake_case (`fresh`, `unavailable`)· στο query δέχονται `time_asc` χωρίς διάκριση πεζών-κεφαλαίων.
-- **Validation με model binding:** `[FromQuery] ForecastRequest` με `[Required]`/`[Range]` και `IValidatableObject` για `from` ≤ `to`. Το `400` είναι `ValidationProblemDetails` και αναφέρει όλα τα λάθη μαζί.
+- **Validation με model binding:** `[FromQuery] ForecastRequest` με `[Required]`/`[Range]` και `IValidatableObject` για `from` ≤ `to`. Το `400` είναι `ValidationProblemDetails` και αναφέρει όλα τα λάθη μαζί. *Αντικαταστάθηκε από FluentValidation και το κοινό error model (βλ. «Validation και κοινό error model»).*
 - **Typed μοντέλα απάντησης** για κάθε provider αντί για χειροκίνητο `JsonDocument`. Τα base URLs ορίζονται ως `BaseAddress` του HttpClient.
 - **Το cache του MET Norway αφαιρέθηκε προσωρινά** και επιστρέφει γενικευμένο στο βήμα 4. Μέχρι τότε κάθε αίτημα καλεί τον MET· αυτό δεν τηρεί τον κανόνα `Expires` των όρων του και είναι αποδεκτό μόνο για ανάπτυξη.
 - **`TimeProvider`:** μετά την αφαίρεση του cache δεν χρησιμοποιείται πουθενά η τρέχουσα ώρα· ο `TimeProvider` μπαίνει μαζί με το cache.

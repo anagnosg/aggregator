@@ -1,7 +1,7 @@
 // Tests are disabled until further notice; remove #if false and #endif to enable them again.
 #if false
 using WeatherAggregator.Core.Abstractions;
-using WeatherAggregator.Core.Domain;
+using WeatherAggregator.Core.Models;
 
 namespace WeatherAggregator.Tests.TestDoubles;
 

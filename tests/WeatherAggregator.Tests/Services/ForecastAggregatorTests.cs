@@ -2,7 +2,7 @@
 #if false
 using Microsoft.Extensions.Logging.Abstractions;
 using WeatherAggregator.Core.Abstractions;
-using WeatherAggregator.Core.Domain;
+using WeatherAggregator.Core.Models;
 using WeatherAggregator.Core.Services;
 using WeatherAggregator.Tests.TestDoubles;
 

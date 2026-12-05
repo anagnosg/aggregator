@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using WeatherAggregator.Core.Abstractions;
-using WeatherAggregator.Core.Domain;
+using WeatherAggregator.Core.Models;
 using WeatherAggregator.Infrastructure.Providers.Json;
 
 namespace WeatherAggregator.Infrastructure.Providers.SevenTimer;

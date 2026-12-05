@@ -15,7 +15,7 @@ ASP.NET Core (.NET 10) API που συγκεντρώνει προγνώσεις 
 
 ## Δομή και συμβάσεις
 
-- Τρία projects: `WeatherAggregator.Api` (controllers, DTOs προς τους clients, `Validators/`, `ErrorHandling/`, model binding, `Program.cs`), `WeatherAggregator.Core` (domain, `IWeatherProvider`, `ForecastAggregator`, χωρίς HTTP), `WeatherAggregator.Infrastructure` (providers με typed μοντέλα απάντησης, HTTP clients, options). Εξαρτήσεις: Api → Core, Infrastructure· Infrastructure → Core.
+- Τρία projects: `WeatherAggregator.Api` (controllers, DTOs προς τους clients, `Validators/`, `ErrorHandling/`, model binding, `Program.cs`), `WeatherAggregator.Core` (`Models/` δεδομένα, `Abstractions/` με `IWeatherProvider`, `Services/` με `ForecastAggregator`· χωρίς HTTP), `WeatherAggregator.Infrastructure` (providers με typed μοντέλα απάντησης, HTTP clients, options). Εξαρτήσεις: Api → Core, Infrastructure· Infrastructure → Core.
 - Κάθε project καταχωρίζει τις υπηρεσίες του σε φάκελο `Configuration/` (`AddApi`, `AddCore`, `AddWeatherProviders`)· το `Program.cs` μόνο τα καλεί.
 - Ένας τύπος ανά αρχείο (εξαίρεση: το typed μοντέλο απάντησης ενός provider σε ένα αρχείο). Namespaces = project + φάκελος.
 - Enums αντί για magic strings· στο JSON και στο query είναι snake_case.
@@ -43,3 +43,4 @@ dotnet run --project src/WeatherAggregator.Api --urls http://localhost:5000
 - 2026-12-05 — **Δεν ασχολούμαστε με tests** μέχρι να το πει ο χρήστης.
 - 2026-12-05 — Ένα σφάλμα είναι μόνο `code` + `description`· χωρίς `ErrorKind` ή άλλη κατηγορία.
 - 2026-12-05 — Το `devMessage` υπάρχει σε όλα τα περιβάλλοντα· stack trace μόνο στα απρόβλεπτα σφάλματα, αλλιώς το message.
+- 2026-12-05 — Οι περιλήψεις και οι απαντήσεις σπάνε σε πολλές σύντομες γραμμές (λίστες, μία ιδέα ανά γραμμή), όχι μεγάλες παράγραφοι, για να διαβάζονται εύκολα.

@@ -1,6 +1,4 @@
-using WeatherAggregator.Core.Domain;
-
-namespace WeatherAggregator.Core.Services;
+namespace WeatherAggregator.Core.Models;
 
 /// <summary>What to fetch and how to filter, sort and limit the combined points.</summary>
 public sealed record ForecastQuery(double Latitude, double Longitude)

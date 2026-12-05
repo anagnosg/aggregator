@@ -1,4 +1,4 @@
-namespace WeatherAggregator.Core.Domain;
+namespace WeatherAggregator.Core.Models;
 
 /// <summary>A provider's forecast for one UTC instant.</summary>
 public sealed record ForecastPoint(

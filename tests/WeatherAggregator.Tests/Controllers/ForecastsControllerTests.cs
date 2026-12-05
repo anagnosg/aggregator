@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using WeatherAggregator.Api.Dtos;
 using WeatherAggregator.Core.Abstractions;
-using WeatherAggregator.Core.Domain;
+using WeatherAggregator.Core.Models;
 using WeatherAggregator.Tests.TestDoubles;
 
 namespace WeatherAggregator.Tests.Controllers;

@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 using WeatherAggregator.Core.Abstractions;
-using WeatherAggregator.Core.Domain;
+using WeatherAggregator.Core.Models;
 
 namespace WeatherAggregator.Core.Services;
 

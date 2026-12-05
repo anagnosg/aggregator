@@ -1,6 +1,4 @@
-using WeatherAggregator.Core.Domain;
-
-namespace WeatherAggregator.Core.Services;
+namespace WeatherAggregator.Core.Models;
 
 /// <summary>The combined forecast and the status of every selected provider.</summary>
 public sealed record ForecastResult(IReadOnlyList<ProviderResult> Providers, IReadOnlyList<ForecastPoint> Forecasts)
