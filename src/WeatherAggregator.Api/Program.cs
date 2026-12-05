@@ -1,8 +1,9 @@
-using WeatherAggregator.Api;
+using WeatherAggregator.Api.Configuration;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new UtcDateTimeOffsetJsonConverter()));
 builder.Services.AddWeatherServices(builder.Configuration);
 
 var app = builder.Build();

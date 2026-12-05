@@ -1,15 +1,7 @@
-namespace WeatherAggregator.Api;
+using WeatherAggregator.Api.Dtos;
+using WeatherAggregator.Api.Providers;
 
-public sealed record ForecastPoint(string Provider, DateTimeOffset ForecastAtUtc, double TemperatureC, double RelativeHumidityPercent);
-public sealed record ProviderStatus(string Provider, string Status);
-public sealed record ForecastResponse(bool Partial, IReadOnlyList<ProviderStatus> Providers, IReadOnlyList<ForecastPoint> Forecasts);
-public sealed record ForecastQuery(double Latitude, double Longitude, string Provider, DateTimeOffset? From, DateTimeOffset? To, string Sort, int Limit);
-
-public interface IWeatherProvider
-{
-    string Key { get; }
-    Task<IReadOnlyList<ForecastPoint>> GetAsync(double latitude, double longitude, CancellationToken cancellationToken);
-}
+namespace WeatherAggregator.Api.Services;
 
 public sealed class ForecastAggregator(IEnumerable<IWeatherProvider> providers, ILogger<ForecastAggregator> logger)
 {
@@ -38,7 +30,6 @@ public sealed class ForecastAggregator(IEnumerable<IWeatherProvider> providers, 
             "temperature_desc" => points.OrderByDescending(p => p.TemperatureC).ThenBy(p => p.ForecastAtUtc).ThenBy(p => p.Provider, StringComparer.Ordinal),
             _ => points.OrderBy(p => p.ForecastAtUtc).ThenBy(p => p.Provider, StringComparer.Ordinal)
         };
-        return new ForecastResponse(results.Any(r => r.Status == "unavailable"),
-            results.Select(r => new ProviderStatus(r.Key, r.Status)).ToArray(), ordered.Take(query.Limit).ToArray());
+        return new ForecastResponse(results.Select(r => new ProviderStatus(r.Key, r.Status)).ToArray(), ordered.Take(query.Limit).ToArray());
     }
 }

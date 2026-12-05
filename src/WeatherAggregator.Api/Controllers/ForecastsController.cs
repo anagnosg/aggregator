@@ -1,5 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
+using WeatherAggregator.Api.Dtos;
+using WeatherAggregator.Api.Services;
 
 namespace WeatherAggregator.Api.Controllers;
 

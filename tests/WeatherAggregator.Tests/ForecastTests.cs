@@ -2,10 +2,14 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
-using WeatherAggregator.Api;
+using WeatherAggregator.Api.Configuration;
+using WeatherAggregator.Api.Dtos;
+using WeatherAggregator.Api.Providers;
+using WeatherAggregator.Api.Services;
 
 namespace WeatherAggregator.Tests;
 
@@ -31,11 +35,11 @@ public sealed class ForecastTests
         release.SetResult();
         var result = await resultTask;
         Assert.Equal(3, result.Forecasts.Count);
-        Assert.False(result.Partial);
+        Assert.All(result.Providers, p => Assert.Equal("fresh", p.Status));
     }
 
     [Fact]
-    public async Task Aggregator_filters_and_keeps_partial_results()
+    public async Task Aggregator_filters_and_keeps_results_when_a_provider_fails()
     {
         var providers = new IWeatherProvider[]
         {
@@ -44,8 +48,8 @@ public sealed class ForecastTests
         };
         var aggregator = new ForecastAggregator(providers, NullLogger<ForecastAggregator>.Instance);
         var result = await aggregator.GetAsync(new(1, 2, "", Time.AddHours(1), null, "temperature_desc", 100), CancellationToken.None);
-        Assert.True(result.Partial);
         Assert.Single(result.Forecasts);
+        Assert.Contains(result.Providers, p => p.Provider == "a" && p.Status == "fresh");
         Assert.Equal(12, result.Forecasts[0].TemperatureC);
         Assert.Contains(result.Providers, p => p.Provider == "b" && p.Status == "unavailable");
     }
@@ -62,6 +66,7 @@ public sealed class ForecastTests
         var client = factory.CreateClient();
         var success = await client.GetAsync("/api/v1/forecasts?latitude=37.98&longitude=23.72&provider=stub");
         Assert.Equal(HttpStatusCode.OK, success.StatusCode);
+        Assert.Contains("\"forecastAtUtc\":\"2026-12-06T12:00:00Z\"", await success.Content.ReadAsStringAsync());
         var body = await success.Content.ReadFromJsonAsync<ForecastResponse>();
         Assert.NotNull(body);
         Assert.Single(body.Forecasts);
@@ -83,6 +88,40 @@ public sealed class ForecastTests
         }));
         var response = await factory.CreateClient().GetAsync("/api/v1/forecasts?latitude=1&longitude=2");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public void MetNorway_client_accepts_gzip()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddWeatherServices(new ConfigurationBuilder().Build());
+        using var provider = services.BuildServiceProvider();
+        HttpMessageHandler handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(nameof(MetNorwayProvider));
+        while (handler is DelegatingHandler delegating) handler = delegating.InnerHandler!;
+        var primary = Assert.IsType<SocketsHttpHandler>(handler);
+        Assert.True(primary.AutomaticDecompression.HasFlag(DecompressionMethods.GZip));
+    }
+
+    [Theory]
+    [InlineData("Providers:Timeout", "00:05:00", "Timeout")]
+    [InlineData("Providers:Timeout", "00:00:00", "Timeout")]
+    [InlineData("Providers:CacheFreshTtl", "2.00:00:00", "CacheFreshTtl")]
+    [InlineData("Providers:MetNorway:UserAgent", "", "UserAgent")]
+    public void Api_does_not_start_with_invalid_provider_settings(string key, string value, string expectedInMessage)
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseSetting(key, value));
+        var error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        Assert.Contains(expectedInMessage, error.ToString());
+    }
+
+    [Fact]
+    public void Provider_timeout_comes_from_configuration()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseSetting("Providers:Timeout", "00:00:05"));
+        factory.CreateClient();
+        var client = factory.Services.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(OpenMeteoProvider));
+        Assert.Equal(TimeSpan.FromSeconds(5), client.Timeout);
     }
 
     private sealed class StubProvider(string key, Func<Task<IReadOnlyList<ForecastPoint>>> get) : IWeatherProvider

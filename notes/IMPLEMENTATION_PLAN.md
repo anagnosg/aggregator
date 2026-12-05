@@ -4,24 +4,31 @@
 
 Να παραδώσουμε ASP.NET Core API που καλεί τουλάχιστον τρεις εξωτερικές APIs παράλληλα, συνδυάζει τις απαντήσεις τους σε χρήσιμο αποτέλεσμα και παρέχει φίλτρα, ταξινόμηση, ανθεκτικότητα, cache, στατιστικά αιτημάτων, tests και τεκμηρίωση.
 
-Το πλάνο βασίζεται στο `C:\anagnosg\dev\aggregator_notes\API_Aggregator_Assignment_II.md` και στις αναλυτικές σημειώσεις `mynotes.md` του ίδιου φακέλου. Αφορά το branch `initialization-of-api`. Τα κουτάκια δείχνουν εργασίες που **δεν έχουν ακόμη υλοποιηθεί**.
+Το πλάνο βασίζεται στην εκφώνηση [`API_Aggregator_Assignment_II.docx`](API_Aggregator_Assignment_II.docx) του φακέλου `notes/` και στις αποφάσεις του [`DECISIONS.md`](DECISIONS.md). Αφορά το branch `initialization-of-api`. Τα κουτάκια δείχνουν εργασίες που **δεν έχουν ακόμη υλοποιηθεί**.
 
 ## 0. Κλείδωμα use case και συμβολαίου
 
 - [x] Επιλέγουμε use case: **σύγκριση προγνώσεων καιρού**. Η απόφαση καταγράφεται στο `DECISIONS.md`.
-- [ ] Επιβεβαιώνουμε τους όρους χρήσης, τα rate limits, την ταυτοποίηση και τις οδηγίες caching των τριών επιλεγμένων providers χωρίς API key: Open-Meteo, MET Norway και 7Timer. Η απόφαση και οι προϋποθέσεις καταγράφονται στο `DECISIONS.md`.
-- [ ] Οριστικοποιούμε το κοινό input, το χρονικό εύρος και την ευθυγράμμιση UTC, φίλτρα, sort, όρια και τη σημασία του συνδυασμού. Το ελάχιστο `ForecastPoint` περιέχει provider, UTC χρόνο, θερμοκρασία °C και σχετική υγρασία %· το `GET /api/v1/forecasts` επιστρέφει αυτά τα σημεία μαζί με κατάσταση ανά provider.
-- [ ] Ορίζουμε HTTP contract: παραμέτρους και validation, `200` για πλήρη ή μερική επιτυχία, `400` για μη έγκυρο αίτημα και `503` όταν δεν υπάρχει χρησιμοποιήσιμο αποτέλεσμα. Ορίζουμε `fresh`, `stale`, `unavailable` και `partial`.
-- [ ] Κλειδώνουμε το contract του `GET /api/v1/stats`: ανά provider πλήθος πραγματικών outbound προσπαθειών, μέση διάρκεια, επιτυχίες/αποτυχίες, συνολικό performance bucket και κατανομή σε buckets (`<100 ms`, `100–199 ms`, `>=200 ms`). Τα cache hits δεν είναι outbound requests.
+- [x] Επιβεβαιώνουμε τους όρους χρήσης, τα rate limits, την ταυτοποίηση και τις οδηγίες caching των τριών επιλεγμένων providers χωρίς API key: Open-Meteo, MET Norway και 7Timer. Η απόφαση και οι προϋποθέσεις καταγράφονται στο `DECISIONS.md`.
+- [x] Οριστικοποιούμε το κοινό input, το χρονικό εύρος και την ευθυγράμμιση UTC, φίλτρα, sort, όρια και τη σημασία του συνδυασμού. Το ελάχιστο `ForecastPoint` περιέχει provider, UTC χρόνο, θερμοκρασία °C και σχετική υγρασία %· το `GET /api/v1/forecasts` επιστρέφει αυτά τα σημεία μαζί με κατάσταση ανά provider.
+- [x] Ορίζουμε HTTP contract: παραμέτρους και validation, `200` για πλήρη ή μερική επιτυχία, `400` για μη έγκυρο αίτημα και `503` όταν δεν υπάρχει χρησιμοποιήσιμο αποτέλεσμα. Ορίζουμε `fresh`, `stale` και `unavailable`· το `partial` αφαιρείται.
+- [x] Κλειδώνουμε το contract του `GET /api/v1/stats`: ανά provider πλήθος πραγματικών outbound προσπαθειών, μέση διάρκεια, επιτυχίες/αποτυχίες, συνολικό performance bucket και κατανομή σε buckets (`<100 ms`, `100–199 ms`, `>=200 ms`). Τα cache hits δεν είναι outbound requests.
 
 **Παραδοτέο:** σύντομο, οριστικό API contract με παραδείγματα request/response.
+
+Αλλαγές κώδικα που προκύπτουν από τις αποφάσεις του βήματος 0:
+
+- [x] Αφαίρεση του `partial` από response, aggregator, tests, README και Postman test script.
+- [x] Αφαίρεση του `forecast_days=3` από τον adapter Open-Meteo και το Postman request (default 7 ημέρες).
+- [x] Μη έγκυρη τιμή παραλείπει μόνο το σημείο της, όχι ολόκληρο τον provider.
+- [x] Αυτόματη αποσυμπίεση gzip στον HTTP client του MET Norway.
 
 ## 1. Αρχικοποίηση λύσης
 
 - [x] Επιλέγουμε .NET 10 και επιβεβαιώνουμε το SDK 10.0.404.
 - [x] Δημιουργούμε solution, ASP.NET Core API project και ξεχωριστό test project.
 - [x] Ορίζουμε βασική δομή για API, κοινά μοντέλα, aggregation και provider adapters. Τα provider-specific mappings μένουν μέσα στους adapters.
-- [ ] Προσθέτουμε configuration με validation και OpenAPI. Τα secrets μπαίνουν σε environment variables ή user secrets, ποτέ στο repository.
+- [x] Προσθέτουμε configuration με validation και OpenAPI. Τα secrets μπαίνουν σε environment variables ή user secrets, ποτέ στο repository.
 - [x] Ελέγχουμε ότι `dotnet restore`, `dotnet build` και `dotnet test` εκτελούνται επιτυχώς στη λύση.
 
 **Παραδοτέο:** εκτελέσιμο API skeleton και test project.
@@ -87,6 +94,7 @@
 
 ## Προαιρετικά, μετά τα υποχρεωτικά
 
+- [ ] Endpoint σύγκρισης ανά UTC χρονική στιγμή (μέση τιμή, απόκλιση, πλήθος πηγών), χωρίς αλλαγή στο βασικό `GET /api/v1/forecasts`.
 - [ ] Background service για ανίχνευση και καταγραφή ανωμαλιών απόδοσης, με χρονικά περιορισμένο ιστορικό μετρήσεων.
 - [ ] JWT bearer authentication, εφόσον συμφωνηθεί συγκεκριμένο σενάριο πρόσβασης.
 

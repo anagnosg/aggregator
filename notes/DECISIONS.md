@@ -20,6 +20,165 @@
 
 Οι προβλέψεις θα συγκρίνονται μόνο για την ίδια UTC χρονική στιγμή· η ακριβής πολιτική χρονικού εύρους και ευθυγράμμισης των διαφορετικών βημάτων θα οριστεί στο HTTP contract. Για το MET Norway απαιτούνται αποδοχή των [όρων](https://api.met.no/doc/TermsOfService) από τον developer, αναγνωρίσιμο `User-Agent` και σεβασμός των cache headers. Τα free δεδομένα Open-Meteo και 7Timer προϋποθέτουν μη εμπορική χρήση· το 7Timer ζητά επίσης ενημέρωση από τον developer.
 
+## 2026-12-05 — Μορφή αποτελέσματος: επίπεδη λίστα σημείων
+
+**Κατάσταση:** Αποφασίστηκε.
+
+Το `GET /api/v1/forecasts` επιστρέφει μία επίπεδη λίστα `ForecastPoint` από όλους τους providers, μαζί με κατάσταση ανά provider. Δεν ομαδοποιούμε ανά χρονική στιγμή και δεν υπολογίζουμε μέση τιμή ή απόκλιση στο βασικό endpoint. Τα φίλτρα, το sort και το όριο εφαρμόζονται σε αυτή τη λίστα· με `time_asc` τα σημεία της ίδιας ώρας από διαφορετικές πηγές εμφανίζονται διαδοχικά.
+
+**Αιτιολόγηση:** Η λίστα καλύπτει το κοινό μοντέλο, τα φίλτρα και το sort χωρίς ασάφειες (π.χ. τι σημαίνει `temperature_asc` σε ομάδα) και χωρίς πολιτική για ώρες που καλύπτει μόνο μία πηγή. Τα βήματα ανθεκτικότητας, cache και stats δεν εξαρτώνται από αυτή την επιλογή. Η σύγκριση ανά ώρα (μέση τιμή, απόκλιση, πλήθος πηγών) μένει ως προαιρετική επέκταση σε ξεχωριστό endpoint.
+
+## 2026-12-05 — Χρονικό εύρος: ό,τι δίνει κάθε provider
+
+**Κατάσταση:** Αποφασίστηκε.
+
+Δεν ζητάμε συγκεκριμένο εύρος από τους providers και δεν κόβουμε σημεία που ανήκουν ήδη στο παρελθόν. Κάθε provider επιστρέφει το φυσικό του εύρος· ο χρήστης περιορίζει με `from`/`to`. Στον adapter του Open-Meteo αφαιρείται το `forecast_days=3`, ώστε να ισχύει το default των 7 ημερών. Οι τιμές συγκρίνονται μόνο σε ίδια UTC χρονική στιγμή.
+
+Παρατηρήσεις από πραγματικές κλήσεις για Αθήνα, 2026-12-05:
+
+| Provider | Βήμα | Εύρος | Αρχή | Ακρίβεια | Caching headers |
+| --- | --- | --- | --- | --- | --- |
+| Open-Meteo | 1 ώρα | 7 ημέρες χωρίς παράμετρο (έως 16) | 00:00 UTC της ημέρας | 0.1 °C, ακέραια % | Όχι· έχει `X-RateLimit-*` (600/60 s) |
+| MET Norway | 1 ώρα, μετά 6 ώρες | ~9,5 ημέρες | τρέχουσα ώρα | 0.1 °C, 0.1 % | `Expires`, `Last-Modified` |
+| 7Timer | 3 ώρες | 8 ημέρες (`timepoint` 3–192) | `init` + 3 ώρες | ακέραια °C και % | Όχι· `Content-Type: text/plain` |
+
+Οι ώρες του Open-Meteo έρχονται χωρίς `Z` και είναι UTC επειδή ζητάμε `timezone=UTC`. Το 7Timer δεν δίνει απόλυτο χρόνο ανά σημείο· υπολογίζεται ως `init + timepoint`.
+
+## 2026-12-05 — Fresh TTL cache από configuration
+
+**Κατάσταση:** Αποφασίστηκε· οι τιμές ανά provider και το `Expires` του MET Norway θα εξεταστούν αργότερα.
+
+Ξεκινάμε με ένα κοινό default fresh TTL για όλους τους providers, που διαβάζεται από configuration ώστε να διαφέρει ανά περιβάλλον: κανονική τιμή στο `appsettings.json` για production και πολύ μικρή στο `appsettings.Development.json`, ώστε στο develop να βλέπουμε γρήγορα νέες κλήσεις.
+
+Οι ρυθμίσεις των providers ζουν στην ενότητα `Providers` (όχι `Forecasts`, γιατί αφορούν τις πηγές): `Providers:Timeout` (8 s, όριο 1 s–1 λεπτό), `Providers:CacheFreshTtl` (production 30 λεπτά, development 30 s, όριο 1 s–1 ημέρα) και `Providers:MetNorway:UserAgent` (υποχρεωτικό). Ρυθμίσεις ανά provider θα μπαίνουν ως `Providers:<Provider>:...`. Οι τιμές ελέγχονται στην εκκίνηση (`ValidateOnStart`)· λάθος τιμή σταματά το API με μήνυμα που ονομάζει τη ρύθμιση. Το ελάχιστο 3 ωρών του MET και τα όρια του `limit` μένουν στον κώδικα, γιατί είναι κανόνας provider και μέρος του contract αντίστοιχα. Αργότερα: TTL ανά provider και, για το MET Norway, διάρκεια από το `Expires` της απάντησης. Ο τρέχων adapter του MET εφαρμόζει ελάχιστο 3 ωρών· ο κανόνας επιβεβαιώθηκε στο FAQ του MET (βλ. «Όροι χρήσης και όρια providers»).
+
+## 2026-12-05 — Καταστάσεις provider και HTTP status του `GET /api/v1/forecasts`
+
+**Κατάσταση:** Αποφασίστηκε. Το πεδίο `partial` αφαιρέθηκε από τον κώδικα, τα tests, το README και το Postman.
+
+| Κατάσταση | Πότε |
+| --- | --- |
+| `fresh` | Ο provider απάντησε τώρα, ή υπάρχουν δεδομένα του στο cache που δεν έχουν ξεπεράσει το fresh TTL. |
+| `stale` | Ο provider απέτυχε και επιστρέφουμε ληγμένα δεδομένα από το cache του **ίδιου** provider (fallback). |
+| `unavailable` | Ο provider απέτυχε και δεν υπάρχουν δεδομένα του στο cache· δεν επιστρέφει κανένα σημείο. |
+
+| HTTP | Πότε |
+| --- | --- |
+| `200 OK` | Τουλάχιστον ένας επιλεγμένος provider είναι `fresh` ή `stale`. Ένα έγκυρο χρονικό φίλτρο μπορεί να δώσει κενή λίστα. |
+| `400 Bad Request` | Μη έγκυρο query: συντεταγμένες εκτός ορίων, άγνωστος provider, άκυρο `sort`, `limit` εκτός 1..500, `from`/`to` χωρίς `Z` ή `from` > `to`. Σώμα `ProblemDetails`. |
+| `503 Service Unavailable` | Όλοι οι επιλεγμένοι providers είναι `unavailable`· το σώμα περιέχει τη λίστα `providers`. |
+
+Το response είναι `{ "providers": [...], "forecasts": [...] }`. **Δεν** υπάρχει πεδίο `partial`: η πληροφορία προκύπτει από τις καταστάσεις στη λίστα `providers`, και ένα παράγωγο boolean θα χρειαζόταν δικό του ορισμό (π.χ. αν το `stale` μετρά) και έλεγχο συνέπειας.
+
+Όλες οι χρονικές τιμές του API (στο input και στο output) είναι UTC ISO 8601 που τελειώνουν σε `Z`, π.χ. `2026-12-05T12:00:00Z`. Στο output το εξασφαλίζει ένας κοινός JSON converter για όλα τα `DateTimeOffset`.
+
+## 2026-12-05 — Ελλείπουσες και μη έγκυρες τιμές
+
+**Κατάσταση:** Αποφασίστηκε προσωρινά· η πολιτική για μη έγκυρες τιμές θα επανεξεταστεί.
+
+- **Ελλείπουσα τιμή** (`null` ή απόν πεδίο θερμοκρασίας ή υγρασίας): παραλείπουμε ολόκληρο το σημείο εκείνης της χρονικής στιγμής, ακόμη κι αν η άλλη τιμή υπάρχει. Έτσι το `ForecastPoint` έχει πάντα αριθμητικές τιμές και το sort κατά θερμοκρασία δεν χρειάζεται κανόνα για `null`.
+- **Μη έγκυρη τιμή** (δεν διαβάζεται ως αριθμός, π.χ. `"rh2m": "abc"`): παραλείπουμε μόνο αυτό το σημείο, όχι ολόκληρο τον provider. Υλοποιήθηκε στους τρεις adapters.
+- Σφάλματα δομής της απάντησης (π.χ. λείπει το `hourly` ή το `timeseries`, πίνακες διαφορετικού μήκους, άγνωστο `product`) εξακολουθούν να κάνουν τον provider `unavailable`, γιατί δείχνουν αλλαγή μορφής.
+
+Στις πραγματικές κλήσεις της 2026-12-05 (Αθήνα) δεν έλειπε καμία τιμή σε κανέναν provider.
+
+## 2026-12-05 — Όροι χρήσης και όρια providers
+
+**Κατάσταση:** Καταγράφηκαν από την τεκμηρίωση των providers στις 2026-12-05. Η χρήση είναι για ανάπτυξη και δοκιμές, μη εμπορική.
+
+| | Open-Meteo | MET Norway | 7Timer |
+| --- | --- | --- | --- |
+| Χρήση | Μόνο μη εμπορική στο free API ([terms](https://open-meteo.com/en/terms)) | Ανοιχτά δεδομένα με όρους ([ToS](https://api.met.no/doc/TermsOfService)) | Μόνο μη εμπορική· ζητά ενημέρωση από developers ([doc](https://www.7timer.info/doc.php)) |
+| Rate limit | < 600/λεπτό, 5.000/ώρα, 10.000/ημέρα, ανά IP | < 20 αιτήματα/δευτερόλεπτο· πάνω από αυτό `429` | Δεν αναφέρεται |
+| Ταυτοποίηση | Καμία | Υποχρεωτικό αναγνωρίσιμο `User-Agent` (εφαρμογή + email ή site)· χωρίς ή γενικό → `403` | Καμία |
+| Caching | Δεν αναφέρεται | Καμία επανάληψη πριν το `Expires`· `If-Modified-Since` όταν υπάρχει `Last-Modified`· `304` = κρατάμε τα αποθηκευμένα | Δεν αναφέρεται |
+| Ανανέωση δεδομένων | Global μοντέλα κάθε 6 ώρες, regional κάθε 1–3 ώρες ([features](https://open-meteo.com/en/features)) | Εκτός Σκανδιναβίας κάθε 6 ώρες· «περιμένετε τουλάχιστον το μισό διάστημα» → ≥ 3 ώρες ([FAQ](https://api.met.no/doc/locationforecast/FAQ)) | 4 φορές την ημέρα, μοντέλο GFS |
+| Εύρος | `forecast_days` default 7, έως 16 | Έως 9 ημέρες | 8 ημέρες |
+| Attribution | CC BY 4.0, π.χ. «Weather data by Open-Meteo.com» με link | CC BY 4.0 | Δεν απαιτείται για τα δεδομένα |
+| Άλλα | — | Μόνο HTTPS· συντεταγμένες έως 4 δεκαδικά (αλλιώς `403`)· οι clients πρέπει να δέχονται gzip· `203` = deprecated έκδοση· όχι προγραμματισμένα αιτήματα στις XX:00 | Η τεκμηρίωση (2012) δείχνει μόνο `http://`· το `https://` λειτουργεί στην πράξη |
+
+**Συνέπειες για την υλοποίηση:**
+
+- Ο κανόνας ελάχιστου 3 ωρών στο cache του MET Norway στηρίζεται στο FAQ και διατηρείται.
+- Το `429` αντιμετωπίζεται ως παροδικό σφάλμα με backoff· το `403` και το `203` καταγράφονται ως μόνιμα προβλήματα και δεν επαναλαμβάνονται.
+- Ο HTTP client του MET ενεργοποιεί αυτόματη αποσυμπίεση gzip (υλοποιήθηκε).
+- Το fresh TTL των 30 λεπτών στο production είναι συμβατό με τη συχνότητα ανανέωσης όλων των providers.
+- Στο README αναφέρουμε attribution για Open-Meteo και MET Norway (CC BY 4.0) και τη μη εμπορική χρήση Open-Meteo και 7Timer.
+
+## 2026-12-05 — Contract του `GET /api/v1/stats`
+
+**Κατάσταση:** Αποφασίστηκε.
+
+Το endpoint επιστρέφει πάντα `200`, χωρίς query parameters, με στατιστικά ανά provider για τις **πραγματικές outbound HTTP κλήσεις** από την εκκίνηση του instance. Οι απαντήσεις από cache δεν είναι outbound κλήσεις· μετρώνται χωριστά στο `cacheHits`.
+
+```json
+{
+  "since": "2026-12-05T09:00:00Z",
+  "generatedAtUtc": "2026-12-05T12:00:00Z",
+  "providers": [
+    {
+      "provider": "open-meteo",
+      "totalRequests": 12,
+      "successfulRequests": 11,
+      "failedRequests": 1,
+      "averageResponseTimeMs": 143.2,
+      "performance": "average",
+      "buckets": {
+        "fast":    { "count": 4, "averageResponseTimeMs": 72.5 },
+        "average": { "count": 6, "averageResponseTimeMs": 151.0 },
+        "slow":    { "count": 2, "averageResponseTimeMs": 260.3 }
+      },
+      "cacheHits": 30
+    },
+    {
+      "provider": "7timer",
+      "totalRequests": 0,
+      "successfulRequests": 0,
+      "failedRequests": 0,
+      "averageResponseTimeMs": null,
+      "performance": null,
+      "buckets": {
+        "fast":    { "count": 0, "averageResponseTimeMs": null },
+        "average": { "count": 0, "averageResponseTimeMs": null },
+        "slow":    { "count": 0, "averageResponseTimeMs": null }
+      },
+      "cacheHits": 0
+    }
+  ]
+}
+```
+
+| Πεδίο / κανόνας | Σημασία |
+| --- | --- |
+| `since` | Χρόνος εκκίνησης του instance (UTC). Τα στατιστικά ζουν στη μνήμη, είναι ανά instance και μηδενίζονται στο restart. |
+| `generatedAtUtc` | Χρόνος δημιουργίας του snapshot. |
+| `totalRequests` | Κάθε HTTP προσπάθεια· κάθε retry μετρά χωριστά (αποτυχία + επιτυχημένο retry = 2). |
+| `successfulRequests` | `2xx` και `304 Not Modified`. |
+| `failedRequests` | `4xx`, `5xx`, timeout, σφάλμα δικτύου ή μη αναγνώσιμο JSON. |
+| `averageResponseTimeMs` | Μέσος χρόνος **όλων** των προσπαθειών, επιτυχημένων και αποτυχημένων· `null` χωρίς κλήσεις. |
+| `performance` | Bucket του `averageResponseTimeMs`· `null` χωρίς κλήσεις. |
+| `buckets` | `fast` < 100 ms, `average` 100–199 ms, `slow` ≥ 200 ms, με πλήθος και μέσο χρόνο ανά bucket. Τα όρια (100, 200 ms) διαβάζονται από configuration. |
+| `cacheHits` | Αιτήματα που εξυπηρετήθηκαν από cache χωρίς outbound κλήση. |
+| `providers` | Όλοι οι καταχωρισμένοι providers, και όσοι δεν έχουν ακόμη κλήσεις (με μηδενικά). Νέος provider εμφανίζεται αυτόματα. |
+
+Η εκφώνηση (`API_Aggregator_Assignment_II.docx`) ζητά ρητά, ως υποχρεωτικό, endpoint που επιστρέφει ανά API το συνολικό πλήθος αιτημάτων και τον μέσο χρόνο απόκρισης, ομαδοποιημένα σε buckets με ενδεικτικά όρια «fast <100ms, average 100-200ms, slow >200ms», τα οποία επιτρέπεται να προσαρμοστούν. Το contract ακολουθεί τα ίδια ονόματα· ορίζουμε το όριο 200 ms στο `slow`, ώστε κάθε τιμή να ανήκει σε ακριβώς ένα bucket.
+
+**Αιτιολόγηση:** Ο μέσος χρόνος περιλαμβάνει τις αποτυχίες επειδή ένα timeout είναι πραγματική εμπειρία απόκρισης του provider. Η εμφάνιση providers χωρίς κλήσεις κάνει το contract σταθερό και αποδεικνύει την αυτόματη επέκταση μέσω DI.
+
+## 2026-12-05 — Δομή φακέλων του API project
+
+**Κατάσταση:** Αποφασίστηκε.
+
+Ένας τύπος ανά αρχείο· τα namespaces ακολουθούν τους φακέλους (`WeatherAggregator.Api.<Φάκελος>`).
+
+| Φάκελος | Περιεχόμενο |
+| --- | --- |
+| `Controllers/` | HTTP endpoints (`ForecastsController`, αργότερα `StatsController`). |
+| `Dtos/` | Μοντέλα που βλέπει ο client ή που περνούν από το HTTP όριο: `ForecastPoint`, `ForecastResponse`, `ProviderStatus`, `ForecastQuery`. |
+| `Providers/` | `IWeatherProvider`, οι adapters ανά provider, το cache του MET Norway και ο κοινός JSON helper. Νέος provider = νέο αρχείο εδώ και μία καταχώριση στο DI. |
+| `Services/` | Επιχειρησιακή λογική που δεν ανήκει σε provider: `ForecastAggregator`· αργότερα cache και στατιστικά. |
+| `Configuration/` | Options και η καταχώρισή τους (`ProvidersOptions`), service extensions (`WeatherServiceExtensions`) και serialization (`UtcDateTimeOffsetJsonConverter`). |
+
 ## 2026-12-05 — Τέσσερις υποψήφιοι providers
 
 **Κατάσταση:** Ιστορική πρόταση, αντικαταστάθηκε από την παραπάνω απόφαση. Οι όροι χρήσης πρέπει να επιβεβαιωθούν πριν από τις πραγματικές integrations.
@@ -54,8 +213,8 @@
 
 ## Ανοιχτές αποφάσεις συμβολαίου
 
-- [ ] Κοινό χρονικό εύρος και ανάλυση ανά provider· δεν θα συγκρίνουμε σημεία διαφορετικών χρονικών στιγμών ως ισοδύναμα.
+- [x] Κοινό χρονικό εύρος και ανάλυση ανά provider· δεν θα συγκρίνουμε σημεία διαφορετικών χρονικών στιγμών ως ισοδύναμα.
 - [x] Ελάχιστα πεδία κοινού forecast model: provider, UTC χρόνος, θερμοκρασία °C και σχετική υγρασία %.
-- [ ] Πολιτική για μη έγκυρες ή ελλείπουσες τιμές στο κοινό forecast model.
-- [ ] Query parameters, φίλτρα, sort, όριο αποτελεσμάτων και τελικό JSON response.
-- [ ] Fresh TTL και ανώτατη ηλικία stale δεδομένων ανά provider, σύμφωνα με τους όρους του.
+- [x] Πολιτική για μη έγκυρες ή ελλείπουσες τιμές στο κοινό forecast model.
+- [x] Query parameters, φίλτρα, sort, όριο αποτελεσμάτων και τελικό JSON response.
+- [ ] Fresh TTL και ανώτατη ηλικία stale δεδομένων ανά provider, σύμφωνα με τους όρους του. Αρχικά ένα κοινό fresh TTL από configuration· μένουν οι τιμές ανά provider και το stale όριο.
