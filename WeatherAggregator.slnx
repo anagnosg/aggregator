@@ -1,6 +1,8 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/WeatherAggregator.Api/WeatherAggregator.Api.csproj" />
+    <Project Path="src/WeatherAggregator.Core/WeatherAggregator.Core.csproj" />
+    <Project Path="src/WeatherAggregator.Infrastructure/WeatherAggregator.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/WeatherAggregator.Tests/WeatherAggregator.Tests.csproj" />

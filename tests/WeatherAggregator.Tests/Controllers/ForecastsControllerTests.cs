@@ -1,11 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using WeatherAggregator.Api.Dtos;
-using WeatherAggregator.Api.Providers;
+using WeatherAggregator.Core.Abstractions;
+using WeatherAggregator.Core.Domain;
 using WeatherAggregator.Tests.TestDoubles;
 
 namespace WeatherAggregator.Tests.Controllers;
@@ -13,6 +16,11 @@ namespace WeatherAggregator.Tests.Controllers;
 public sealed class ForecastsControllerTests(ForecastsControllerTests.StubApi api) : IClassFixture<ForecastsControllerTests.StubApi>
 {
     private static readonly DateTimeOffset Time = new(2026, 12, 6, 12, 0, 0, TimeSpan.Zero);
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
+    };
 
     /// <summary>The real API with a single in-memory provider "stub" instead of the live providers.</summary>
     public sealed class StubApi : WebApplicationFactory<Program>
@@ -34,9 +42,9 @@ public sealed class ForecastsControllerTests(ForecastsControllerTests.StubApi ap
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("\"forecastAtUtc\":\"2026-12-06T12:00:00Z\"", await response.Content.ReadAsStringAsync());
-        var body = await response.Content.ReadFromJsonAsync<ForecastResponse>();
+        var body = await response.Content.ReadFromJsonAsync<ForecastResponse>(Json);
         Assert.NotNull(body);
-        Assert.Equal(new ProviderStatus("stub", "fresh"), Assert.Single(body.Providers));
+        Assert.Equal(new ProviderStatusDto("stub", ProviderStatus.Fresh), Assert.Single(body.Providers));
         var point = Assert.Single(body.Forecasts);
         Assert.Equal(21, point.TemperatureC);
         Assert.Equal(60, point.RelativeHumidityPercent);
@@ -101,9 +109,9 @@ public sealed class ForecastsControllerTests(ForecastsControllerTests.StubApi ap
         var response = await factory.CreateClient().GetAsync("/api/v1/forecasts?latitude=1&longitude=2");
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<ForecastResponse>();
+        var body = await response.Content.ReadFromJsonAsync<ForecastResponse>(Json);
         Assert.NotNull(body);
-        Assert.All(body.Providers, p => Assert.Equal("unavailable", p.Status));
+        Assert.All(body.Providers, p => Assert.Equal(ProviderStatus.Unavailable, p.Status));
         Assert.Empty(body.Forecasts);
     }
 }

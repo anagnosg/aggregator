@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace WeatherAggregator.Api.Configuration;
+namespace WeatherAggregator.Infrastructure.Configuration;
 
 /// <summary>Settings shared by the forecast providers, bound from the <c>Providers</c> configuration section.</summary>
 public sealed class ProvidersOptions
@@ -16,10 +16,4 @@ public sealed class ProvidersOptions
     public TimeSpan CacheFreshTtl { get; set; } = TimeSpan.FromMinutes(30);
 
     public MetNorwayOptions MetNorway { get; set; } = new();
-}
-
-public sealed class MetNorwayOptions
-{
-    /// <summary>Identifying User-Agent (application and contact) required by MET Norway's terms; without it MET returns 403.</summary>
-    public string UserAgent { get; set; } = "";
 }

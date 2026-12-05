@@ -1,15 +1,20 @@
 using WeatherAggregator.Api.Configuration;
+using WeatherAggregator.Core.Configuration;
+using WeatherAggregator.Infrastructure.Configuration;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddOpenApi();
-builder.Services.AddControllers()
-    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new UtcDateTimeOffsetJsonConverter()));
-builder.Services.AddWeatherServices(builder.Configuration);
+
+builder.Services.AddApi();
+builder.Services.AddCore();
+builder.Services.AddWeatherProviders(builder.Configuration);
 
 var app = builder.Build();
-if (app.Environment.IsDevelopment()) app.MapOpenApi();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
 
 app.MapControllers();
 
 app.Run();
-public partial class Program;

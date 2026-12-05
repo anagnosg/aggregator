@@ -27,12 +27,22 @@ Open the repository folder in VS Code and install the recommended C# extension. 
 | `latitude`, `longitude` | Required coordinates, ranges -90..90 and -180..180. |
 | `provider` | Optional: `open-meteo`, `met-norway`, or `7timer`; omitted calls all three. |
 | `from`, `to` | Optional inclusive UTC ISO 8601 timestamps ending in `Z`. |
-| `sort` | `time_asc` (default), `time_desc`, `temperature_asc`, `temperature_desc`. |
+| `sort` | `time_asc` (default), `time_desc`, `temperature_asc`, `temperature_desc`; case-insensitive. |
 | `limit` | 1..500; default 100. Applied after filtering and sorting. |
 
-The response is `{ "providers": [...], "forecasts": [...] }`. Each entry in `providers` has a `provider` key and a `status`: `fresh` (the provider responded) or `unavailable` (it failed). Returns `200` if at least one selected provider has data, `400` for invalid query values, or `503` if all selected providers fail. A valid time filter can return `200` with an empty forecast list. Each forecast includes `provider`, `forecastAtUtc`, `temperatureC`, and `relativeHumidityPercent`. All timestamps in requests and responses are UTC ISO 8601 ending in `Z`, for example `2026-12-05T12:00:00Z`. Each provider returns its own natural range (Open-Meteo 7 days, MET Norway about 9 days, 7Timer 8 days) and interval; compare providers only at identical UTC timestamps. A point whose temperature or humidity is missing or not numeric is omitted; the provider's other points are still returned.
+The response is `{ "providers": [...], "forecasts": [...] }`. Each entry in `providers` has a `provider` key and a `status`: `fresh` (the provider responded) or `unavailable` (it failed). Returns `200` if at least one selected provider has data, `400` with validation problem details listing every invalid parameter, or `503` if all selected providers fail. A valid time filter can return `200` with an empty forecast list. Each forecast includes `provider`, `forecastAtUtc`, `temperatureC`, and `relativeHumidityPercent`. All timestamps in requests and responses are UTC ISO 8601 ending in `Z`, for example `2026-12-05T12:00:00Z`. Each provider returns its own natural range (Open-Meteo 7 days, MET Norway about 9 days, 7Timer 8 days) and interval; compare providers only at identical UTC timestamps. A point whose temperature or humidity is missing or not numeric is omitted; the provider's other points are still returned.
 
-Provider failures are logged and do not stop successful providers. Each outbound provider request has a configurable HTTP timeout (`Providers:Timeout`, default 8 seconds). MET Norway responses are cached in memory per coordinate for at least three hours, respect a later `Expires` value, and use `If-Modified-Since` when refreshing a response with `Last-Modified`. Retries, cache/stale fallback for all providers, and request statistics are planned next and are not implemented yet.
+Provider failures are logged and do not stop successful providers. Each outbound provider request has a configurable HTTP timeout (`Providers:Timeout`, default 8 seconds). Caching (including MET Norway's `Expires` and `If-Modified-Since` rules), retries, stale fallback and request statistics are planned and not implemented yet; until the cache is in place every request calls the providers.
+
+## Project structure
+
+| Project | Contents | Depends on |
+| --- | --- | --- |
+| `WeatherAggregator.Api` | Controllers, DTOs exchanged with clients, model binding, JSON settings, `Program.cs` | Core, Infrastructure |
+| `WeatherAggregator.Core` | Domain (`ForecastPoint`, enums), `IWeatherProvider`, `ForecastAggregator` | — |
+| `WeatherAggregator.Infrastructure` | Provider adapters with typed response models, HTTP clients, provider options | Core |
+
+To add a provider, implement `IWeatherProvider` in `Infrastructure/Providers/<Name>/` and add one `AddProvider<T>` line in `InfrastructureServiceCollectionExtensions`. The aggregator, the provider filter and the responses pick it up without other changes.
 
 ## Configuration
 
@@ -49,7 +59,7 @@ Settings are validated at startup: an invalid value stops the API with a message
 ## Provider access
 
 - [Open-Meteo](https://open-meteo.com/en/terms): free endpoint is for non-commercial use and requires attribution.
-- [MET Norway](https://api.met.no/doc/TermsOfService): the developer must read and accept its terms before using the live integration. Set `Providers:MetNorway:UserAgent` to a genuine project identifier/contact. The adapter caches responses and uses conditional refreshes; the cache is local to one API instance.
+- [MET Norway](https://api.met.no/doc/TermsOfService): the developer must read and accept its terms before using the live integration. Set `Providers:MetNorway:UserAgent` to a genuine project identifier/contact. Its terms require respecting `Expires` and using `If-Modified-Since`; this returns with the provider cache.
 - [7Timer](https://www.7timer.info/doc.php): non-commercial use only; the provider asks developers to notify it. The adapter parses `rh2m` percentages such as `70%`.
 
 Tests use fake providers and HTTP handlers; they do not call the live services.

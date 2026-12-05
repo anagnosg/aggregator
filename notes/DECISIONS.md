@@ -165,19 +165,38 @@
 
 **Αιτιολόγηση:** Ο μέσος χρόνος περιλαμβάνει τις αποτυχίες επειδή ένα timeout είναι πραγματική εμπειρία απόκρισης του provider. Η εμφάνιση providers χωρίς κλήσεις κάνει το contract σταθερό και αποδεικνύει την αυτόματη επέκταση μέσω DI.
 
-## 2026-12-05 — Δομή φακέλων του API project
+## 2026-12-05 — Αρχιτεκτονική: τρία projects (Api / Core / Infrastructure)
 
-**Κατάσταση:** Αποφασίστηκε.
+**Κατάσταση:** Αποφασίστηκε· αντικαθιστά την αρχική δομή φακέλων μέσα σε ένα project.
 
-Ένας τύπος ανά αρχείο· τα namespaces ακολουθούν τους φακέλους (`WeatherAggregator.Api.<Φάκελος>`).
+Ένας τύπος ανά αρχείο, με μία εξαίρεση: το typed μοντέλο απάντησης ενός provider (π.χ. `OpenMeteoResponse` με τα εσωτερικά του records) μένει σε ένα αρχείο, γιατί περιγράφει ένα JSON έγγραφο. Τα namespaces ακολουθούν project και φάκελο.
 
-| Φάκελος | Περιεχόμενο |
+| Project / φάκελος | Περιεχόμενο |
 | --- | --- |
-| `Controllers/` | HTTP endpoints (`ForecastsController`, αργότερα `StatsController`). |
-| `Dtos/` | Μοντέλα που βλέπει ο client ή που περνούν από το HTTP όριο: `ForecastPoint`, `ForecastResponse`, `ProviderStatus`, `ForecastQuery`. |
-| `Providers/` | `IWeatherProvider`, οι adapters ανά provider, το cache του MET Norway και ο κοινός JSON helper. Νέος provider = νέο αρχείο εδώ και μία καταχώριση στο DI. |
-| `Services/` | Επιχειρησιακή λογική που δεν ανήκει σε provider: `ForecastAggregator`· αργότερα cache και στατιστικά. |
-| `Configuration/` | Options και η καταχώρισή τους (`ProvidersOptions`), service extensions (`WeatherServiceExtensions`) και serialization (`UtcDateTimeOffsetJsonConverter`). |
+| **Api** — εξαρτάται από Core και Infrastructure | |
+| `Controllers/` | HTTP endpoints· ο controller μόνο δένει το request, καλεί τον aggregator και επιλέγει status code. |
+| `Dtos/` | Τα μοντέλα του API που ανταλλάσσει με τους clients: `ForecastRequest` (query με validation attributes), `ForecastResponse`, `ForecastPointDto`, `ProviderStatusDto`. |
+| `ModelBinding/` | Binders για UTC timestamps με `Z` και enums σε snake_case (`time_asc`, χωρίς διάκριση πεζών-κεφαλαίων). |
+| `Configuration/` | `AddApi` (controllers, JSON, binders, OpenAPI) και `UtcDateTimeOffsetJsonConverter`. |
+| **Core** — χωρίς εξαρτήσεις από HTTP ή providers | |
+| `Domain/` | `ForecastPoint`, enums `ProviderStatus` και `ForecastSort`. |
+| `Abstractions/` | `IWeatherProvider`. |
+| `Services/` | `ForecastAggregator`, `ForecastQuery`, `ForecastResult`, `ProviderResult`· αργότερα cache και στατιστικά. |
+| `Configuration/` | `AddCore`. |
+| **Infrastructure** — εξαρτάται από Core | |
+| `Providers/<Provider>/` | Adapter και typed μοντέλο απάντησης ανά provider. |
+| `Providers/Json/` | Κοινή αποσειριοποίηση· ο `LenientNumberConverter` κάνει μη έγκυρες τιμές `null`, ώστε να παραλείπεται μόνο το σημείο. |
+| `Configuration/` | `ProvidersOptions`, `MetNorwayOptions`, `AddWeatherProviders`. Νέος provider = μία γραμμή `AddProvider<T>`. |
+
+Άλλες αποφάσεις του ίδιου refactoring:
+
+- **Enums αντί για strings:** `ProviderStatus` και `ForecastSort`. Στο JSON βγαίνουν ως snake_case (`fresh`, `unavailable`)· στο query δέχονται `time_asc` χωρίς διάκριση πεζών-κεφαλαίων.
+- **Validation με model binding:** `[FromQuery] ForecastRequest` με `[Required]`/`[Range]` και `IValidatableObject` για `from` ≤ `to`. Το `400` είναι `ValidationProblemDetails` και αναφέρει όλα τα λάθη μαζί.
+- **Typed μοντέλα απάντησης** για κάθε provider αντί για χειροκίνητο `JsonDocument`. Τα base URLs ορίζονται ως `BaseAddress` του HttpClient.
+- **Το cache του MET Norway αφαιρέθηκε προσωρινά** και επιστρέφει γενικευμένο στο βήμα 4. Μέχρι τότε κάθε αίτημα καλεί τον MET· αυτό δεν τηρεί τον κανόνα `Expires` των όρων του και είναι αποδεκτό μόνο για ανάπτυξη.
+- **`TimeProvider`:** μετά την αφαίρεση του cache δεν χρησιμοποιείται πουθενά η τρέχουσα ώρα· ο `TimeProvider` μπαίνει μαζί με το cache.
+- Η γραμμή `public partial class Program;` αφαιρέθηκε· στο .NET 10 το ASP.NET Core τη δημιουργεί αυτόματα.
+- Ο διαχωρισμός του `ForecastAggregator` (κλήσεις providers ξεχωριστά από φίλτρα/sort/limit) θα σχεδιαστεί αργότερα.
 
 ## 2026-12-05 — Τέσσερις υποψήφιοι providers
 

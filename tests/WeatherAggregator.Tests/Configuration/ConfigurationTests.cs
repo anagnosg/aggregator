@@ -2,8 +2,9 @@ using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using WeatherAggregator.Api.Configuration;
-using WeatherAggregator.Api.Providers;
+using WeatherAggregator.Infrastructure.Configuration;
+using WeatherAggregator.Infrastructure.Providers.MetNorway;
+using WeatherAggregator.Infrastructure.Providers.OpenMeteo;
 
 namespace WeatherAggregator.Tests.Configuration;
 
@@ -14,7 +15,7 @@ public sealed class ConfigurationTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddWeatherServices(new ConfigurationBuilder().Build());
+        services.AddWeatherProviders(new ConfigurationBuilder().Build());
         using var provider = services.BuildServiceProvider();
         HttpMessageHandler handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(nameof(MetNorwayProvider));
         while (handler is DelegatingHandler delegating) handler = delegating.InnerHandler!;

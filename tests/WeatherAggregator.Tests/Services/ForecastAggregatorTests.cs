@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
-using WeatherAggregator.Api.Dtos;
-using WeatherAggregator.Api.Providers;
-using WeatherAggregator.Api.Services;
+using WeatherAggregator.Core.Abstractions;
+using WeatherAggregator.Core.Domain;
+using WeatherAggregator.Core.Services;
 using WeatherAggregator.Tests.TestDoubles;
 
 namespace WeatherAggregator.Tests.Services;
@@ -12,13 +12,14 @@ public sealed class ForecastAggregatorTests
 
     private static ForecastPoint P(string provider, int hours, double temperature) => new(provider, T.AddHours(hours), temperature, 50);
 
-    private static ForecastQuery Query(string provider = "", DateTimeOffset? from = null, DateTimeOffset? to = null,
-        string sort = "time_asc", int limit = 100) => new(1, 2, provider, from, to, sort, limit);
+    private static ForecastQuery Query(string? provider = null, DateTimeOffset? from = null, DateTimeOffset? to = null,
+        ForecastSort sort = ForecastSort.TimeAsc, int limit = 100) =>
+        new(1, 2) { Provider = provider, From = from, To = to, Sort = sort, Limit = limit };
 
-    private static Task<ForecastResponse> Run(ForecastQuery query, params IWeatherProvider[] providers) =>
-        new ForecastAggregator(providers, NullLogger<ForecastAggregator>.Instance).GetAsync(query, CancellationToken.None);
+    private static Task<ForecastResult> Run(ForecastQuery query, params IWeatherProvider[] providers) =>
+        new ForecastAggregator(providers, NullLogger<ForecastAggregator>.Instance).GetForecastsAsync(query, CancellationToken.None);
 
-    private static string[] Labels(ForecastResponse response) =>
+    private static string[] Labels(ForecastResult response) =>
         response.Forecasts.Select(p => $"{p.Provider}@{(p.ForecastAtUtc - T).TotalHours}").ToArray();
 
     [Fact]
@@ -40,7 +41,7 @@ public sealed class ForecastAggregatorTests
         var result = await resultTask;
 
         Assert.Equal(3, result.Forecasts.Count);
-        Assert.All(result.Providers, p => Assert.Equal("fresh", p.Status));
+        Assert.All(result.Providers, p => Assert.Equal(ProviderStatus.Fresh, p.Status));
     }
 
     [Fact]
@@ -49,8 +50,8 @@ public sealed class ForecastAggregatorTests
         var result = await Run(Query(), new StubProvider("a", P("a", 0, 10)), StubProvider.Failing("b"));
 
         Assert.Equal(["a@0"], Labels(result));
-        Assert.Contains(result.Providers, p => p.Provider == "a" && p.Status == "fresh");
-        Assert.Contains(result.Providers, p => p.Provider == "b" && p.Status == "unavailable");
+        Assert.Contains(result.Providers, p => p.Provider == "a" && p.Status == ProviderStatus.Fresh);
+        Assert.Contains(result.Providers, p => p.Provider == "b" && p.Status == ProviderStatus.Unavailable);
     }
 
     [Fact]
@@ -69,7 +70,7 @@ public sealed class ForecastAggregatorTests
         var result = await Run(Query(from: T.AddDays(30)), new StubProvider("a", P("a", 0, 10)));
 
         Assert.Empty(result.Forecasts);
-        Assert.Equal("fresh", Assert.Single(result.Providers).Status);
+        Assert.Equal(ProviderStatus.Fresh, Assert.Single(result.Providers).Status);
     }
 
     [Fact]
@@ -88,11 +89,11 @@ public sealed class ForecastAggregatorTests
 
     // Ties are broken deterministically: by time, then provider key (ordinal).
     [Theory]
-    [InlineData("time_asc", new[] { "a@0", "b@0", "a@1", "b@1", "a@2", "b@2" })]
-    [InlineData("time_desc", new[] { "a@2", "b@2", "a@1", "b@1", "a@0", "b@0" })]
-    [InlineData("temperature_asc", new[] { "a@2", "b@2", "b@1", "a@0", "b@0", "a@1" })]
-    [InlineData("temperature_desc", new[] { "b@0", "a@1", "a@0", "b@1", "a@2", "b@2" })]
-    public async Task Sorts_deterministically(string sort, string[] expected)
+    [InlineData(ForecastSort.TimeAsc, new[] { "a@0", "b@0", "a@1", "b@1", "a@2", "b@2" })]
+    [InlineData(ForecastSort.TimeDesc, new[] { "a@2", "b@2", "a@1", "b@1", "a@0", "b@0" })]
+    [InlineData(ForecastSort.TemperatureAsc, new[] { "a@2", "b@2", "b@1", "a@0", "b@0", "a@1" })]
+    [InlineData(ForecastSort.TemperatureDesc, new[] { "b@0", "a@1", "a@0", "b@1", "a@2", "b@2" })]
+    public async Task Sorts_deterministically(ForecastSort sort, string[] expected)
     {
         var a = new StubProvider("a", P("a", 2, 5), P("a", 0, 10), P("a", 1, 12));
         var b = new StubProvider("b", P("b", 1, 8), P("b", 2, 5), P("b", 0, 12));
@@ -107,7 +108,7 @@ public sealed class ForecastAggregatorTests
     {
         var provider = new StubProvider("a", P("a", -1, 30), P("a", 0, 10), P("a", 1, 20), P("a", 2, 15));
 
-        var result = await Run(Query(from: T, sort: "temperature_desc", limit: 2), provider);
+        var result = await Run(Query(from: T, sort: ForecastSort.TemperatureDesc, limit: 2), provider);
 
         Assert.Equal(["a@1", "a@2"], Labels(result));
     }

@@ -1,5 +1,5 @@
-using WeatherAggregator.Api.Dtos;
-using WeatherAggregator.Api.Providers;
+using WeatherAggregator.Core.Abstractions;
+using WeatherAggregator.Core.Domain;
 
 namespace WeatherAggregator.Tests.TestDoubles;
 
@@ -16,7 +16,7 @@ public sealed class StubProvider(string key, Func<Task<IReadOnlyList<ForecastPoi
     public string Key => key;
     public int Calls => Volatile.Read(ref _calls);
 
-    public Task<IReadOnlyList<ForecastPoint>> GetAsync(double latitude, double longitude, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<ForecastPoint>> GetForecastAsync(double latitude, double longitude, CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _calls);
         return get();
