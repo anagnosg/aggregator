@@ -10,6 +10,7 @@ namespace WeatherAggregator.Infrastructure.Providers.Json;
 /// </summary>
 internal sealed class LenientNumberConverter : JsonConverter<double?>
 {
+    /// <summary>Returns the number, or <c>null</c> for anything that is not a finite number.</summary>
     public override double? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         switch (reader.TokenType)
@@ -32,6 +33,7 @@ internal sealed class LenientNumberConverter : JsonConverter<double?>
         }
     }
 
+    /// <summary>Not supported: provider responses are only read.</summary>
     public override void Write(Utf8JsonWriter writer, double? value, JsonSerializerOptions options) =>
         throw new NotSupportedException("Provider responses are only read.");
 }

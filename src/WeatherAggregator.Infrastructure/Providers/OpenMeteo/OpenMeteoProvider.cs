@@ -13,6 +13,7 @@ public sealed class OpenMeteoProvider(HttpClient client) : IWeatherProvider
 
     public string Key => "open-meteo";
 
+    /// <summary>Fetches hourly temperature and humidity in UTC.</summary>
     public async Task<IReadOnlyList<ForecastPoint>> GetForecastAsync(double latitude, double longitude, CancellationToken cancellationToken)
     {
         var uri = $"v1/forecast?latitude={Coordinates.Format(latitude)}&longitude={Coordinates.Format(longitude)}"
@@ -25,6 +26,7 @@ public sealed class OpenMeteoProvider(HttpClient client) : IWeatherProvider
         return ToPoints(forecast.Hourly);
     }
 
+    /// <summary>One point per hour with both values; throws if the arrays differ in length.</summary>
     private List<ForecastPoint> ToPoints(OpenMeteoHourly hourly)
     {
         if (hourly.Temperature.Count != hourly.Time.Count || hourly.RelativeHumidity.Count != hourly.Time.Count)
@@ -46,7 +48,7 @@ public sealed class OpenMeteoProvider(HttpClient client) : IWeatherProvider
         return points;
     }
 
-    // Times come without an offset ("2026-12-05T00:00"); they are UTC because the request asks for timezone=UTC.
+    /// <summary>Times have no offset; they are UTC because we ask for <c>timezone=UTC</c>.</summary>
     private static DateTimeOffset ParseUtc(string time) =>
         DateTimeOffset.Parse(time, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
 }

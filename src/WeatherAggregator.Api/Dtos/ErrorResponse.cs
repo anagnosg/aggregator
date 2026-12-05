@@ -12,6 +12,7 @@ public sealed record ErrorResponse(
     string DevMessage,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ErrorDetail>? Errors = null)
 {
+    /// <summary>A response for one error from the catalog.</summary>
     public static ErrorResponse From(Error error, string devMessage) =>
         new(error.Code, error.Description, devMessage);
 

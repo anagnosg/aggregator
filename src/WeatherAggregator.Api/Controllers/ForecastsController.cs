@@ -6,6 +6,7 @@ using WeatherAggregator.Core.Services;
 
 namespace WeatherAggregator.Api.Controllers;
 
+/// <summary>The forecast endpoint.</summary>
 [ApiController]
 [Route("api/v1/forecasts")]
 public sealed class ForecastsController(ForecastAggregator aggregator, IValidator<ForecastRequest> validator) : ControllerBase

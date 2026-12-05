@@ -15,6 +15,7 @@ public sealed class SevenTimerProvider(HttpClient client) : IWeatherProvider
 
     public string Key => "7timer";
 
+    /// <summary>Fetches the CIVIL product and maps its points.</summary>
     public async Task<IReadOnlyList<ForecastPoint>> GetForecastAsync(double latitude, double longitude, CancellationToken cancellationToken)
     {
         var uri = $"bin/api.pl?lon={Coordinates.Format(longitude)}&lat={Coordinates.Format(latitude)}&product={CivilProduct}&output=json";
@@ -31,6 +32,7 @@ public sealed class SevenTimerProvider(HttpClient client) : IWeatherProvider
         return ToPoints(forecast);
     }
 
+    /// <summary>One point per entry with both values, at model run + <c>timepoint</c> hours.</summary>
     private List<ForecastPoint> ToPoints(SevenTimerResponse forecast)
     {
         var modelRun = ParseModelRun(forecast.Init);
@@ -49,7 +51,7 @@ public sealed class SevenTimerProvider(HttpClient client) : IWeatherProvider
         return points;
     }
 
-    // "init" is the model run time in UTC, formatted yyyyMMddHH.
+    /// <summary><c>init</c> is the model run time in UTC, formatted <c>yyyyMMddHH</c>.</summary>
     private static DateTimeOffset ParseModelRun(string init) =>
         DateTimeOffset.ParseExact(init, "yyyyMMddHH", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
 }

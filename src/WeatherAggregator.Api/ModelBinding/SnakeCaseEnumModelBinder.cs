@@ -9,6 +9,7 @@ namespace WeatherAggregator.Api.ModelBinding;
 /// </summary>
 public sealed class SnakeCaseEnumModelBinder : IModelBinder
 {
+    /// <summary>Binds a matching snake_case name; otherwise adds a model error.</summary>
     public Task BindModelAsync(ModelBindingContext bindingContext)
     {
         var value = bindingContext.ValueProvider.GetValue(bindingContext.ModelName);
@@ -36,5 +37,6 @@ public sealed class SnakeCaseEnumModelBinder : IModelBinder
         return Task.CompletedTask;
     }
 
+    /// <summary><c>TimeAsc</c> → <c>time_asc</c>.</summary>
     private static string ToSnakeCase(string name) => JsonNamingPolicy.SnakeCaseLower.ConvertName(name);
 }

@@ -20,6 +20,7 @@ public static class Errors
 
     public static readonly Error TimeRangeInvalid = new("TIME_RANGE_INVALID", "from must not be after to.");
 
+    /// <summary>Unknown provider; the description lists the known ones.</summary>
     public static Error ProviderUnknown(IEnumerable<string> knownProviders) =>
         new("PROVIDER_UNKNOWN", $"provider must be one of: {string.Join(", ", knownProviders)}.");
 

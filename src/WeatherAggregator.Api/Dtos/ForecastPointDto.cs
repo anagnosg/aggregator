@@ -9,6 +9,7 @@ public sealed record ForecastPointDto(
     double TemperatureC,
     double RelativeHumidityPercent)
 {
+    /// <summary>Maps a point from the Core model.</summary>
     public static ForecastPointDto From(ForecastPoint point) =>
         new(point.Provider, point.ForecastAtUtc, point.TemperatureC, point.RelativeHumidityPercent);
 }

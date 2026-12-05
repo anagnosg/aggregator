@@ -9,6 +9,7 @@ using WeatherAggregator.Infrastructure.Providers.SevenTimer;
 
 namespace WeatherAggregator.Infrastructure.Configuration;
 
+/// <summary>Registers the services of the Infrastructure project.</summary>
 public static class InfrastructureServiceCollectionExtensions
 {
     /// <summary>Registers the forecast providers. A new provider needs one <see cref="AddProvider{TProvider}"/> line here.</summary>
@@ -38,7 +39,7 @@ public static class InfrastructureServiceCollectionExtensions
         return services;
     }
 
-    // Registers a typed HttpClient for the provider and exposes the provider as IWeatherProvider to the aggregator.
+    /// <summary>Registers the provider's typed HttpClient and exposes it as <see cref="IWeatherProvider"/>.</summary>
     private static IHttpClientBuilder AddProvider<TProvider>(
         this IServiceCollection services,
         Uri baseAddress,
