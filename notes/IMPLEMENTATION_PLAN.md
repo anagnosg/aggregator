@@ -51,7 +51,7 @@
 - [x] Απομονώνουμε την αποτυχία μίας πηγής: οι υπόλοιπες συνεχίζουν και το response δηλώνει μερική επιτυχία και κατάσταση ανά πηγή.
 - [x] Όταν δεν υπάρχει αποτέλεσμα ούτε επιτρεπτό fallback, επιστρέφουμε `503`. Το φίλτρο συγκεκριμένου provider δεν αντικαθίσταται σιωπηρά από άλλη πηγή.
 - [x] Προσθέτουμε structured logs για αποτυχίες/fallback χωρίς credentials.
-- [ ] Ελέγχουμε με fake HTTP handlers προσωρινή αποτυχία που ανακάμπτει, εξάντληση retries, `429`, μόνιμο σφάλμα, timeout, μερική και πλήρη αποτυχία. *(Εκκρεμεί: βήμα 6, Γ.)*
+- [x] Ελέγχουμε με fake HTTP handlers προσωρινή αποτυχία που ανακάμπτει, εξάντληση retries, `429`, μόνιμο σφάλμα, timeout, μερική και πλήρη αποτυχία. *(`ProviderPipelineTests`, και circuit breaker· μερική και πλήρη αποτυχία στα `ForecastsControllerTests`.)*
 
 **Παραδοτέο:** προβλέψιμη συμπεριφορά σε αργούς ή μη διαθέσιμους providers.
 
@@ -71,7 +71,7 @@
 - [x] Καταγράφουμε **κάθε πραγματική HTTP προσπάθεια**, και τις αποτυχημένες ή επιπλέον retry attempts, με διάρκεια και bucket. Κρατάμε cache metrics χωριστά.
 - [x] Υπολογίζουμε total requests, success/failure counts, average response time, overall bucket και count/average ανά bucket.
 - [x] Υλοποιούμε `GET /api/v1/stats`.
-- [ ] Ελέγχουμε με tests concurrency, bucket boundaries, retries, failures και ότι τα cache hits δεν αυξάνουν το outbound count. *(Concurrency, buckets, failures και cache hits: `RequestStatisticsTests`, `RequestStatisticsHandlerTests`. Εκκρεμούν οι retries μέσα από το pipeline: βήμα 6, Γ.)*
+- [x] Ελέγχουμε με tests concurrency, bucket boundaries, retries, failures και ότι τα cache hits δεν αυξάνουν το outbound count. *(`RequestStatisticsTests`, `RequestStatisticsHandlerTests`· οι retries μετριούν ως χωριστές προσπάθειες στα `ProviderPipelineTests`.)*
 
 **Παραδοτέο:** σωστά στατιστικά ακόμη και υπό παράλληλο φορτίο. Τα δεδομένα μηδενίζονται στο restart και είναι ξεχωριστά ανά instance.
 
@@ -82,7 +82,7 @@
 - [x] Γράφουμε HTTP integration tests για response shape, έγκυρα/μη έγκυρα queries, `200` πλήρες/μερικό, `503` και OpenAPI.
 - [x] Ελέγχουμε ότι τα unit/integration tests δεν εξαρτώνται από live APIs.
 - [ ] Κάνουμε χωριστό έλεγχο των πραγματικών providers: project `WeatherAggregator.AcceptanceTests`, με skip χωρίς `RUN_ACCEPTANCE_TESTS=1`.
-- [ ] Tests για τις εκκρεμότητες των βημάτων 3–5 (cache, stats, resilience).
+- [x] Tests για τις εκκρεμότητες των βημάτων 3–5 (cache, stats, resilience).
 
 **Παραδοτέο:** επαληθευμένη συμπεριφορά από το HTTP boundary έως τους adapters.
 
