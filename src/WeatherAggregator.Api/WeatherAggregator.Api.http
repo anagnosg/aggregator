@@ -1,11 +1,23 @@
-@WeatherAggregator.Api_HostAddress = http://localhost:5144
+@WeatherAggregator.Api_HostAddress = http://localhost:5000
+@WeatherAggregator.Auth_HostAddress = http://localhost:5001
+
+# Access token from WeatherAggregator.Auth (development client); the requests below send it.
+# @name token
+POST {{WeatherAggregator.Auth_HostAddress}}/connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&client_id=weather-client&client_secret=development-only-secret-do-not-use-elsewhere&scope=weather-aggregator
+
+###
 
 GET {{WeatherAggregator.Api_HostAddress}}/api/v1/forecasts?latitude=37.9838&longitude=23.7275&provider=open-meteo&limit=5
 Accept: application/json
+Authorization: Bearer {{token.response.body.$.access_token}}
 
 ###
 
 GET {{WeatherAggregator.Api_HostAddress}}/api/v1/stats
 Accept: application/json
+Authorization: Bearer {{token.response.body.$.access_token}}
 
 ###

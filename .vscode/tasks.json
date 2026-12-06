@@ -10,6 +10,14 @@
       "group": "build"
     },
     {
+      "label": "build WeatherAggregator.Auth",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "${workspaceFolder}/auth/src/WeatherAggregator.Auth/WeatherAggregator.Auth.csproj"],
+      "problemMatcher": "$msCompile",
+      "group": "build"
+    },
+    {
       "label": "test WeatherAggregator",
       "type": "process",
       "command": "dotnet",

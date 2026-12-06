@@ -14,6 +14,30 @@
         "ASPNETCORE_ENVIRONMENT": "Development",
         "ASPNETCORE_URLS": "http://localhost:5000"
       }
+    },
+    {
+      "name": "WeatherAggregator.Auth",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build WeatherAggregator.Auth",
+      "program": "${workspaceFolder}/auth/src/WeatherAggregator.Auth/bin/Debug/net10.0/WeatherAggregator.Auth.dll",
+      "cwd": "${workspaceFolder}/auth/src/WeatherAggregator.Auth",
+      "stopAtEntry": false,
+      "console": "integratedTerminal",
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "http://localhost:5001"
+      }
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Auth + Api",
+      "configurations": [
+        "WeatherAggregator.Auth",
+        "WeatherAggregator.Api"
+      ],
+      "stopAll": true
     }
   ]
 }
