@@ -19,10 +19,12 @@ public sealed class ForecastsController(ForecastAggregator aggregator, IValidato
     /// <response code="200">At least one selected provider returned data.</response>
     /// <response code="400">Invalid query.</response>
     /// <response code="503">No selected provider returned data.</response>
+    /// <response code="401">Missing, expired or invalid bearer token.</response>
     [HttpGet]
     [ProducesResponseType<ForecastResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status503ServiceUnavailable)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<ForecastResponse>> Get([FromQuery] ForecastRequest request, CancellationToken cancellationToken)
     {

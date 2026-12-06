@@ -9,19 +9,29 @@ using WeatherAggregator.Core.Abstractions;
 namespace WeatherAggregator.Tests.TestDoubles;
 
 /// <summary>
-/// The real API in memory with no access to the network; given providers replace the real ones.
+/// The real API in memory with no access to the network; given providers replace the real ones, and clients send a valid token.
 /// </summary>
 public class TestApi(params IWeatherProvider[] providers) : WebApplicationFactory<Program>
 {
     /// <summary>
-    /// Replaces the providers and blocks the network after the API has registered its services.
+    /// Replaces the providers, blocks the network and trusts the test tokens after the API has registered its services.
     /// </summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder.ConfigureTestServices(services =>
         {
             ReplaceProviders(services);
             BlockNetwork(services);
+            TestAuthentication.UseTestIssuer(services);
         });
+
+    /// <summary>
+    /// Gives each client a valid token; authentication tests replace or remove it.
+    /// </summary>
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        TestAuthentication.Authorize(client);
+    }
 
     /// <summary>
     /// Removes the real providers and adds the test ones; without test providers the real ones stay.
