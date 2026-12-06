@@ -51,7 +51,7 @@ In Development, OpenAPI is available at `http://localhost:5000/openapi/v1.json`.
 
 ## VS Code
 
-Open the repository folder in VS Code and install the recommended C# extension. Choose **Run and Debug → WeatherAggregator.Api → F5**. The build task runs first, then the API listens on `http://localhost:5000`. Try `http://localhost:5000/api/v1/forecasts?latitude=37.9838&longitude=23.7275&provider=open-meteo` or the request in `src/WeatherAggregator.Api/WeatherAggregator.Api.http`. Use **Terminal → Run Task → test WeatherAggregator** to run the tests.
+Open the repository folder in VS Code and install the recommended C# extension. Choose **Run and Debug → WeatherAggregator.Api → F5**. The build task runs first, then the API listens on `http://localhost:5000`. Try `http://localhost:5000/api/v1/forecasts?latitude=37.9838&longitude=23.7275&provider=open-meteo` or the request in `src/WeatherAggregator.Api/WeatherAggregator.Api.http`. A Postman collection with both endpoints, response checks and direct provider requests is in `docs/postman/WeatherAggregator.postman_collection.json`. Use **Terminal → Run Task → test WeatherAggregator** to run the tests.
 
 ## Forecast endpoint
 
