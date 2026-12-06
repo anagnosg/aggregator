@@ -55,3 +55,6 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Signing keys created by the Auth service (Duende IdentityServer key management)
+auth/src/WeatherAggregator.Auth/keys/
