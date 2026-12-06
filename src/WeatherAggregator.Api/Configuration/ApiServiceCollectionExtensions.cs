@@ -22,10 +22,13 @@ public static class ApiServiceCollectionExtensions
             .AddControllers(options => options.ModelBinderProviders.Insert(0, new ApiModelBinderProvider()))
             .AddJsonOptions(options =>
             {
-                // Timestamps as UTC ending in Z; enums as snake_case strings ("fresh", "unavailable").
+                ApplyJsonSettings(options.JsonSerializerOptions);
+                // Timestamps as UTC ending in Z. Only the output format changes, so the OpenAPI schema needs no converter.
                 options.JsonSerializerOptions.Converters.Add(new UtcDateTimeOffsetJsonConverter());
-                options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower));
             });
+
+        // The OpenAPI document reads these options, not the controllers' ones; the same settings keep it accurate.
+        services.ConfigureHttpJsonOptions(options => ApplyJsonSettings(options.SerializerOptions));
 
         // Values the model binders reject return the common error response instead of problem details.
         services.Configure<ApiBehaviorOptions>(options =>
@@ -36,5 +39,14 @@ public static class ApiServiceCollectionExtensions
         services.AddOpenApi();
 
         return services;
+    }
+
+    /// <summary>
+    /// Enums as snake_case strings ("fresh", "time_asc") and numbers only as JSON numbers.
+    /// </summary>
+    private static void ApplyJsonSettings(JsonSerializerOptions options)
+    {
+        options.NumberHandling = JsonNumberHandling.Strict;
+        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower));
     }
 }

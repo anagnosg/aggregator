@@ -3,7 +3,7 @@ using WeatherAggregator.Core.Models;
 namespace WeatherAggregator.Api.Dtos;
 
 /// <summary>
-/// Body of <c>GET /api/v1/forecasts</c> for 200 and 503.
+/// Body of <c>GET /api/v1/forecasts</c> for 200; errors use <c>ErrorResponse</c>.
 /// </summary>
 public sealed record ForecastResponse(
     IReadOnlyList<ProviderStatusDto> Providers,

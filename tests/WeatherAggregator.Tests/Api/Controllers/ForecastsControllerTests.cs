@@ -97,6 +97,8 @@ public sealed class ForecastsControllerTests(ForecastsControllerTests.StubApi ap
 
         Assert.Equal(expectedCode, body.Code);
         Assert.False(string.IsNullOrWhiteSpace(body.Message));
+        Assert.DoesNotContain("Latitude", body.Message);
+        Assert.DoesNotContain("Limit", body.Message);
         Assert.False(string.IsNullOrWhiteSpace(body.DevMessage));
     }
 

@@ -35,6 +35,30 @@ public sealed class ProgramTests
     }
 
     /// <summary>
+    /// The OpenAPI document matches the JSON: lowercase query names, numbers as numbers and enums as snake_case strings.
+    /// </summary>
+    [Fact]
+    public async Task OpenApi_document_matches_the_json_settings()
+    {
+        await using var api = new TestApi(new StubProvider("stub"));
+
+        var json = await api.CreateClient().GetStringAsync("/openapi/v1.json");
+
+        using var document = JsonDocument.Parse(json);
+        var parameters = document.RootElement
+            .GetProperty("paths").GetProperty("/api/v1/forecasts").GetProperty("get").GetProperty("parameters")
+            .EnumerateArray()
+            .ToDictionary(p => p.GetProperty("name").GetString()!, p => p.GetProperty("schema"));
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+
+        Assert.Equal(["latitude", "longitude", "provider", "from", "to", "sort", "limit"], parameters.Keys);
+        Assert.Equal("number", parameters["latitude"].GetProperty("type").GetString());
+        Assert.Equal("integer", parameters["limit"].GetProperty("type").GetString());
+        Assert.Equal(["time_asc", "time_desc", "temperature_asc", "temperature_desc"], EnumValues(schemas, "ForecastSort"));
+        Assert.Equal(["fresh", "stale", "unavailable"], EnumValues(schemas, "ProviderStatus"));
+    }
+
+    /// <summary>
     /// With the real providers and the network blocked, each provider makes one failed attempt and the API returns 503.
     /// </summary>
     [Fact]
@@ -55,4 +79,10 @@ public sealed class ProgramTests
             Assert.Equal(1, provider.FailedRequests);
         });
     }
+
+    /// <summary>
+    /// The values of an enum schema in the OpenAPI document.
+    /// </summary>
+    private static List<string?> EnumValues(JsonElement schemas, string name) =>
+        schemas.GetProperty(name).GetProperty("enum").EnumerateArray().Select(v => v.GetString()).ToList();
 }

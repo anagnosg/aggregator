@@ -186,7 +186,7 @@ MET Norway sets its own expiry, in every environment, as its terms require: the 
       "performance": "average",
       "buckets": {
         "fast": { "count": 1, "averageResponseTimeMs": 72.5 },
-        "average": { "count": 1, "averageResponseTimeMs": 151.0 },
+        "average": { "count": 1, "averageResponseTimeMs": 151 },
         "slow": { "count": 1, "averageResponseTimeMs": 206.1 }
       },
       "cacheHits": 5

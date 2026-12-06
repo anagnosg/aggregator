@@ -4,7 +4,7 @@ using WeatherAggregator.Api.ErrorHandling;
 namespace WeatherAggregator.Api.Dtos;
 
 /// <summary>
-/// The body of every error response. <c>Errors</c> appears only when several query parameters are invalid.
+/// The body of every error response. <c>errors</c> appears only when several query parameters are invalid.
 /// </summary>
 public sealed record ErrorResponse(
     string Code,
