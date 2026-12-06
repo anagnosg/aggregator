@@ -246,7 +246,7 @@
 
 ## 2026-12-06 — Βήμα 6: tests
 
-**Κατάσταση:** Έγιναν το Α (επαναφορά), το Β (endpoint tests) και το Γ (cache, stats, resilience)· ακολουθεί το Δ (acceptance tests).
+**Κατάσταση:** Ολοκληρώθηκε: Α (επαναφορά), Β (endpoint tests), Γ (cache, stats, resilience) και Δ (acceptance tests).
 
 - [x] **Σειρά:** Α (επαναφορά των υπαρχόντων tests) → Β (endpoint tests) → Γ (cache, stats, resilience)· ένα commit για κάθε κομμάτι, και τρία για το Γ.
 - [x] **Χωρίς τέταρτο provider:** το item αφαιρείται από το βήμα 6.
@@ -259,6 +259,12 @@
   - ένα test ανά provider (ο adapter στο πραγματικό API· πιάνει αλλαγή μορφής)·
   - end-to-end: όλο το API με τους πραγματικούς providers, `/api/v1/forecasts` και `/api/v1/stats`.
   - Γίνονται skip χωρίς `RUN_ACCEPTANCE_TESTS=1`, ώστε το `dotnet test` του solution να μη βγαίνει στο δίκτυο.
+- [x] **Skip των acceptance tests:** με τη βιβλιοθήκη `Xunit.SkippableFact` (`[SkippableFact]` και `Skip.IfNot`), από το `Support/Acceptance.SkipUnlessEnabled()`.
+- [x] **Acceptance, έλεγχοι:** Αθήνα (37.9838, 23.7275).
+  - Ανά provider, με τον client όπως τον στήνει το API: υπάρχουν σημεία, σε UTC, θερμοκρασία −90..60 °C, υγρασία 0..100 %· για τον MET και `Expires`/`Last-Modified`.
+  - End-to-end: `200`, όλοι οι providers `fresh` με σημεία (αυστηρά, ώστε να φαίνεται αμέσως ποιος χάλασε)· μετά από δεύτερη κλήση, στο `/stats` κάθε provider έχει 1 επιτυχημένη προσπάθεια και 1 cache hit.
+  - User-Agent του MET στα tests των providers: `WeatherAggregator-AcceptanceTests/0.1 (...)`· το end-to-end κρατά το `appsettings.json` του API.
+- **Δ, 2026-12-06:** χωρίς τη μεταβλητή τα 4 acceptance tests γίνονται skip· με `RUN_ACCEPTANCE_TESTS=1` περνούν και τα 4 στα πραγματικά APIs.
 - [x] **`500 INTERNAL_ERROR`:** χωρίς test· θα χρειαζόταν τεχνητό σφάλμα.
 - [x] **OpenAPI:** μικρό test ότι το έγγραφο περιέχει τα δύο endpoints και τις απαντήσεις `200`, `400`, `503` του forecasts.
 - [x] **`TestApi` χωρίς providers** κρατά τους πραγματικούς, με το δίκτυο πάντα μπλοκαρισμένο.

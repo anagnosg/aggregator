@@ -21,13 +21,14 @@ ASP.NET Core (.NET 10) API που συγκεντρώνει προγνώσεις 
 - Enums αντί για magic strings· στο JSON και στο query είναι snake_case.
 - Όλοι οι χρόνοι είναι UTC με `Z`.
 - Σύντομες, ευανάγνωστες γραμμές· μικρές μέθοδοι.
-- Τα tests ακολουθούν τους φακέλους του `src` και δεν καλούν live APIs.
+- Τα tests ακολουθούν τους φακέλους του `src` και δεν καλούν live APIs· εξαίρεση το `tests/WeatherAggregator.AcceptanceTests`, που τρέχει μόνο με `RUN_ACCEPTANCE_TESTS=1`.
 
 ## Εντολές
 
 ```powershell
 dotnet build WeatherAggregator.slnx
 dotnet test WeatherAggregator.slnx
+$env:RUN_ACCEPTANCE_TESTS = "1"; dotnet test tests/WeatherAggregator.AcceptanceTests
 dotnet run --project src/WeatherAggregator.Api --urls http://localhost:5000
 ```
 

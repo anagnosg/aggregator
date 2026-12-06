@@ -12,6 +12,13 @@ dotnet run --project src/WeatherAggregator.Api --urls http://localhost:5000
 dotnet test WeatherAggregator.slnx
 ```
 
+The acceptance tests call the live providers, so they are skipped unless `RUN_ACCEPTANCE_TESTS=1`:
+
+```powershell
+$env:RUN_ACCEPTANCE_TESTS = "1"
+dotnet test tests/WeatherAggregator.AcceptanceTests
+```
+
 In Development, OpenAPI is available at `http://localhost:5000/openapi/v1.json`.
 
 ## VS Code
@@ -122,6 +129,8 @@ MET Norway sets its own expiry, in every environment, as its terms require: the 
 | `WeatherAggregator.Api` | Controllers, DTOs exchanged with clients, FluentValidation validators, error handling, model binding, JSON settings, `Program.cs` | Core, Infrastructure |
 | `WeatherAggregator.Core` | Models (`ForecastPoint`, query and result records, enums), `IWeatherProvider`, `ForecastAggregator`, `ProviderForecastCache`, `RequestStatistics` | — |
 | `WeatherAggregator.Infrastructure` | Provider adapters with typed response models, HTTP clients, the statistics handler, provider options | Core |
+| `WeatherAggregator.Tests` | Unit and HTTP integration tests, in folders that follow `src`; no live calls | Api |
+| `WeatherAggregator.AcceptanceTests` | One test per provider against its live API, and an end-to-end test of `/forecasts` and `/stats` with the live providers | Api |
 
 To add a provider, implement `IWeatherProvider` in `Infrastructure/Providers/<Name>/`, with a `ProviderKey` constant that `Key` returns, and add one `AddProvider<T>` line in `InfrastructureServiceCollectionExtensions`. The aggregator, the provider filter, the cache, the statistics and the responses pick it up without other changes.
 
@@ -154,4 +163,4 @@ Settings are validated at startup: an invalid value stops the API with a message
 - [MET Norway](https://api.met.no/doc/TermsOfService): the developer must read and accept its terms before using the live integration. Set `Providers:MetNorway:UserAgent` to a genuine project identifier/contact. Its terms require respecting `Expires` and using `If-Modified-Since`; the adapter does both (see [Cache](#cache)).
 - [7Timer](https://www.7timer.info/doc.php): non-commercial use only; the provider asks developers to notify it. The adapter parses `rh2m` percentages such as `70%`.
 
-Tests use fake providers and HTTP handlers; they do not call the live services.
+`WeatherAggregator.Tests` uses fake providers and HTTP handlers and never calls the live services. `WeatherAggregator.AcceptanceTests` does, and runs only with `RUN_ACCEPTANCE_TESTS=1`.
