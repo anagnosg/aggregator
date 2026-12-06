@@ -57,6 +57,9 @@ public sealed class InfrastructureServiceCollectionExtensionsTests
     [InlineData("Statistics:Anomalies:Threshold", "0", "Threshold")]
     [InlineData("Statistics:Anomalies:MinimumWindowAttempts", "0", "MinimumWindowAttempts")]
     [InlineData("Statistics:Anomalies:MinimumBaselineAttempts", "0", "MinimumBaselineAttempts")]
+    [InlineData("Authentication:Authority", "", "Authority")]
+    [InlineData("Authentication:Authority", "localhost:5001", "Authority")]
+    [InlineData("Authentication:Audience", "", "Audience")]
     public void Api_does_not_start_with_invalid_settings(string key, string value, string expectedInMessage)
     {
         using var api = new TestApi().WithWebHostBuilder(b => b.UseSetting(key, value));

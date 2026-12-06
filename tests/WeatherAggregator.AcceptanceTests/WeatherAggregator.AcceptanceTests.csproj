@@ -24,4 +24,9 @@
     <ProjectReference Include="..\..\src\WeatherAggregator.Api\WeatherAggregator.Api.csproj" />
   </ItemGroup>
 
+  <!-- The unit tests' token helper: the API trusts a local test key, so no test calls the token service. -->
+  <ItemGroup>
+    <Compile Include="..\WeatherAggregator.Tests\TestDoubles\TestAuthentication.cs" Link="Support\TestAuthentication.cs" />
+  </ItemGroup>
+
 </Project>

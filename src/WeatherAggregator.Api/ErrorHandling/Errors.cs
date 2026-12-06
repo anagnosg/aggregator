@@ -31,6 +31,9 @@ public static class Errors
     // Forecasts.
     public static readonly Error ProvidersUnavailable = new("PROVIDERS_UNAVAILABLE", "No selected provider returned forecasts.");
 
+    // Authentication.
+    public static readonly Error Unauthorized = new("UNAUTHORIZED", "A valid bearer token is required.");
+
     // HTTP and unexpected errors.
     public static readonly Error NotFound = new("NOT_FOUND", "The requested resource does not exist.");
 

@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using WeatherAggregator.AcceptanceTests.Support;
 using WeatherAggregator.Api.Dtos;
 using WeatherAggregator.Core.Models;
+using WeatherAggregator.Tests.TestDoubles;
 
 namespace WeatherAggregator.AcceptanceTests.Api.Controllers;
 
@@ -22,8 +24,10 @@ public sealed class EndToEndAcceptanceTests
     public async Task Forecasts_from_every_provider_then_statistics()
     {
         Acceptance.SkipUnlessEnabled();
-        await using var api = new WebApplicationFactory<Program>();
+        await using var api = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder => builder.ConfigureTestServices(TestAuthentication.UseTestIssuer));
         var client = api.CreateClient();
+        TestAuthentication.Authorize(client);
 
         var forecasts = await GetForecastsAsync(client);
         await GetForecastsAsync(client);
