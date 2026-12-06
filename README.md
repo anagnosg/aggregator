@@ -67,7 +67,7 @@ Providers are called in parallel, and a failing provider never stops the others:
 - **Timeouts:** 3 seconds per attempt and 8 seconds for the whole call, retries included. Because providers run in parallel, a request takes at most about 8 seconds.
 - **Circuit breaker** per provider: when at least half of at least 5 calls fail within 30 seconds, the provider is reported `unavailable` at once for 15 seconds.
 
-Retries and circuit breaker events are logged with the provider, attempt number and reason. Request statistics are planned and not implemented yet.
+Retries and circuit breaker events are logged with the provider, attempt number and reason.
 
 ## Cache
 
@@ -81,19 +81,53 @@ Each provider's response is cached in memory per provider and location (coordina
 
 MET Norway sets its own expiry, in every environment, as its terms require: the later of its `Expires` header and 3 hours after the call. After that the adapter sends `If-Modified-Since`; on `304 Not Modified` the cached data is kept and counts as fetched again.
 
+## Statistics
+
+`GET /api/v1/stats` always returns `200` with statistics per provider since this instance started (`since`). They live in memory, per instance, and reset on restart.
+
+```json
+{
+  "since": "2026-12-06T10:09:58Z",
+  "generatedAtUtc": "2026-12-06T10:10:05Z",
+  "providers": [
+    {
+      "provider": "open-meteo",
+      "totalRequests": 3,
+      "successfulRequests": 2,
+      "failedRequests": 1,
+      "averageResponseTimeMs": 143.2,
+      "performance": "average",
+      "buckets": {
+        "fast": { "count": 1, "averageResponseTimeMs": 72.5 },
+        "average": { "count": 1, "averageResponseTimeMs": 151.0 },
+        "slow": { "count": 1, "averageResponseTimeMs": 206.1 }
+      },
+      "cacheHits": 5
+    }
+  ]
+}
+```
+
+- **`totalRequests`** counts every real outbound HTTP attempt: each retry is a separate attempt. Calls skipped by an open circuit breaker are not sent, so they are not counted.
+- **`successfulRequests`** are `2xx` and `304`. **`failedRequests`** are any other status, attempt timeouts and network errors. A `200` whose body cannot be read still counts as successful; the provider is then reported `unavailable`.
+- **Response time** runs from sending the request until the whole body has arrived. Averages include failed attempts and are rounded to one decimal; `null` when there were no attempts.
+- **Buckets:** `fast` below 100 ms, `average` from 100 to 199 ms, `slow` from 200 ms; `performance` is the bucket of the average. The limits are settings.
+- **`cacheHits`** counts requests answered from fresh cached data without an outbound call.
+- Every registered provider is listed, with zeros before its first call.
+
 ## Project structure
 
 | Project | Contents | Depends on |
 | --- | --- | --- |
 | `WeatherAggregator.Api` | Controllers, DTOs exchanged with clients, FluentValidation validators, error handling, model binding, JSON settings, `Program.cs` | Core, Infrastructure |
-| `WeatherAggregator.Core` | Models (`ForecastPoint`, query and result records, enums), `IWeatherProvider`, `ForecastAggregator`, `ProviderForecastCache` | — |
-| `WeatherAggregator.Infrastructure` | Provider adapters with typed response models, HTTP clients, provider options | Core |
+| `WeatherAggregator.Core` | Models (`ForecastPoint`, query and result records, enums), `IWeatherProvider`, `ForecastAggregator`, `ProviderForecastCache`, `RequestStatistics` | — |
+| `WeatherAggregator.Infrastructure` | Provider adapters with typed response models, HTTP clients, the statistics handler, provider options | Core |
 
-To add a provider, implement `IWeatherProvider` in `Infrastructure/Providers/<Name>/` and add one `AddProvider<T>` line in `InfrastructureServiceCollectionExtensions`. The aggregator, the provider filter and the responses pick it up without other changes.
+To add a provider, implement `IWeatherProvider` in `Infrastructure/Providers/<Name>/`, with a `ProviderKey` constant that `Key` returns, and add one `AddProvider<T>` line in `InfrastructureServiceCollectionExtensions`. The aggregator, the provider filter, the cache, the statistics and the responses pick it up without other changes.
 
 ## Configuration
 
-Provider settings live in the `Providers` section of `appsettings.json`. `appsettings.Development.json` overrides them for local development.
+Provider settings live in the `Providers` section of `appsettings.json`, and the statistics buckets in `Statistics`. `appsettings.Development.json` overrides them for local development.
 
 | Setting | Production default | Development | Rule |
 | --- | --- | --- | --- |
@@ -109,6 +143,8 @@ Provider settings live in the `Providers` section of `appsettings.json`. `appset
 | `Providers:Cache:MaxStaleAge` | `06:00:00` | inherited | 1 minute to 7 days, not shorter than `FreshTtl`; how long after it was fetched data can still be returned as `stale`. |
 | `Providers:Cache:MaxEntries` | `1000` | inherited | 10 to 100000; one entry per provider and location. |
 | `Providers:MetNorway:UserAgent` | project identifier | inherited | Required; MET Norway returns `403` without an identifying User-Agent. |
+| `Statistics:FastBelow` | `00:00:00.100` | inherited | 1 ms to 1 minute, shorter than `SlowFrom`; attempts shorter than this are `fast`. |
+| `Statistics:SlowFrom` | `00:00:00.200` | inherited | 1 ms to 1 minute; attempts this long or longer are `slow`, the ones between are `average`. |
 
 Settings are validated at startup: an invalid value stops the API with a message naming the setting. Override any value with an environment variable that uses `__` as the separator, for example `Providers__Cache__FreshTtl=00:05:00`. None of the current providers needs an API key. Any future key or other secret belongs in user secrets or environment variables, never in the repository.
 

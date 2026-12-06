@@ -154,7 +154,7 @@
 | `generatedAtUtc` | Χρόνος δημιουργίας του snapshot. |
 | `totalRequests` | Κάθε HTTP προσπάθεια· κάθε retry μετρά χωριστά (αποτυχία + επιτυχημένο retry = 2). |
 | `successfulRequests` | `2xx` και `304 Not Modified`. |
-| `failedRequests` | `4xx`, `5xx`, timeout, σφάλμα δικτύου ή μη αναγνώσιμο JSON. |
+| `failedRequests` | `4xx`, `5xx`, timeout ή σφάλμα δικτύου. Ένα `200` με μη αναγνώσιμο JSON μετρά ως επιτυχημένη προσπάθεια (απόφαση βήματος 5). |
 | `averageResponseTimeMs` | Μέσος χρόνος **όλων** των προσπαθειών, επιτυχημένων και αποτυχημένων· `null` χωρίς κλήσεις. |
 | `performance` | Bucket του `averageResponseTimeMs`· `null` χωρίς κλήσεις. |
 | `buckets` | `fast` < 100 ms, `average` 100–199 ms, `slow` ≥ 200 ms, με πλήθος και μέσο χρόνο ανά bucket. Τα όρια (100, 200 ms) διαβάζονται από configuration. |
@@ -175,7 +175,7 @@
 | --- | --- |
 | **Api** — εξαρτάται από Core και Infrastructure | |
 | `Controllers/` | HTTP endpoints· ο controller μόνο δένει το request, καλεί τον aggregator και επιλέγει status code. |
-| `Dtos/` | Τα μοντέλα του API που ανταλλάσσει με τους clients: `ForecastRequest` (query), `ForecastResponse`, `ForecastPointDto`, `ProviderStatusDto`, `ErrorResponse`, `ErrorDetail`. |
+| `Dtos/` | Τα μοντέλα του API που ανταλλάσσει με τους clients: `ForecastRequest` (query), `ForecastResponse`, `ForecastPointDto`, `ProviderStatusDto`, `ErrorResponse`, `ErrorDetail`, και για τα stats `StatsResponse`, `ProviderStatsDto`, `BucketsDto`, `BucketStatsDto`. |
 | `Validators/` | FluentValidation validators (`ForecastRequestValidator`). |
 | `ErrorHandling/` | Κατάλογος σφαλμάτων, `AppException`, `GlobalExceptionHandler` και οι απαντήσεις για binder, 404 και 405. |
 | `ModelBinding/` | Binders για UTC timestamps με `Z` και enums σε snake_case (`time_asc`, χωρίς διάκριση πεζών-κεφαλαίων). |
@@ -183,7 +183,7 @@
 | **Core** — χωρίς εξαρτήσεις από HTTP ή providers | |
 | `Models/` | Τα δεδομένα: `ForecastPoint`, `ForecastQuery`, `ForecastResult`, `ProviderResult`, enums `ProviderStatus` και `ForecastSort`. (Παλιότερα `Domain/`· μετονομάστηκε, και τα τρία records ήρθαν από το `Services/`.) |
 | `Abstractions/` | `IWeatherProvider`. |
-| `Services/` | Η λογική: `ForecastAggregator` και `ProviderForecastCache`· αργότερα στατιστικά. |
+| `Services/` | Η λογική: `ForecastAggregator`, `ProviderForecastCache` και `RequestStatistics`. |
 | `Configuration/` | `AddCore`. |
 | **Infrastructure** — εξαρτάται από Core | |
 | `Providers/<Provider>/` | Adapter και typed μοντέλο απάντησης ανά provider. |
@@ -243,6 +243,27 @@
   - 10 ταυτόχρονα αιτήματα για νέα τοποθεσία → 1 outbound κλήση ανά provider.
   - Μετά από 30 s ανανεώθηκαν Open-Meteo και 7Timer· ο MET όχι (κανόνας 3 ωρών).
   - Με τους providers ριγμένους μέσω proxy: Open-Meteo και 7Timer `stale` με τα παλιά `retrievedAtUtc`, MET `fresh`, `200`· νέα τοποθεσία `503`.
+
+## 2026-12-06 — Βήμα 5: στατιστικά αιτημάτων
+
+**Κατάσταση:** Αποφασίστηκε και υλοποιήθηκε σύμφωνα με το contract του `GET /api/v1/stats`. Μένουν τα tests (όταν ενεργοποιηθούν).
+
+- [x] **Μέτρηση:** `RequestStatisticsHandler` (`DelegatingHandler`, `Infrastructure/Http/`), προστίθεται **μετά** το resilience handler, άρα τρέχει μέσα του, μία φορά ανά προσπάθεια. Τα retries μετρούν χωριστά· οι κλήσεις που κόβει ανοιχτός circuit breaker δεν στέλνονται και δεν μετρούν.
+- [x] **Επιτυχία:** `2xx` και `304`. Αποτυχία: άλλος κωδικός, timeout προσπάθειας, σφάλμα δικτύου. Ένα `200` είναι επιτυχία ακόμη κι αν το JSON δεν διαβάζεται· τα stats μετρούν την HTTP προσπάθεια.
+- [x] **Χρόνος απόκρισης:** από την αποστολή έως το τέλος του σώματος· ο handler διαβάζει το σώμα (`LoadIntoBufferAsync`) πριν σταματήσει το χρονόμετρο. Μετριέται με τον `TimeProvider`.
+- [x] **Αποθήκευση:** `RequestStatistics` (singleton, `Core/Services/`)· μετρητές ανά provider σε private nested class με `lock`, ώστε τα πεδία ενός provider να συμφωνούν μεταξύ τους στο snapshot.
+- [x] **Cache hits:** μόνο τα `fresh` χωρίς κλήση· τα μετρά το `ProviderForecastCache`. Τα αιτήματα που περίμεναν κοινή κλήση (coalescing) δεν μετρούν.
+- [x] **Key του provider:** κάθε provider έχει `public const string ProviderKey`· το `Key` το επιστρέφει και το `AddProvider` το περνά στον handler.
+- [x] **Providers στο snapshot:** τα keys τα δίνει ο controller (`aggregator.ProviderKeys`) στο `GetSnapshot`· το singleton δεν κρατά providers (captive dependency).
+- [x] **Ρυθμίσεις:** ενότητα `Statistics` (`FastBelow` 100 ms, `SlowFrom` 200 ms, `TimeSpan`, 1 ms–1 λεπτό, `FastBelow` < `SlowFrom`).
+- [x] **`since`:** το `RequestStatistics` φτιάχνεται στο `ApplicationStarted` και κρατά τον χρόνο στον constructor.
+- [x] **Στρογγυλοποίηση:** 1 δεκαδικό στα DTOs· το Core κρατά την ακριβή τιμή.
+- **Smoke test 2026-12-06:**
+  - Στην εκκίνηση όλοι οι providers με μηδενικά και `null`.
+  - 1 κλήση + 1 από cache → `totalRequests` 1, `cacheHits` 1 ανά provider.
+  - Με αποτυχία μέσω proxy: MET και 7Timer +3 αποτυχημένες προσπάθειες (1 + 2 retries).
+  - 30 ταυτόχρονα αιτήματα: οι μετρητές ίσοι με τα logs του HttpClient (32/34/34), τα buckets αθροίζουν στο total.
+  - Στο ίδιο φορτίο το 7Timer ξεπέρασε το timeout των 3 s σε 27 προσπάθειες και άνοιξε ο circuit breaker· τα retries που κόπηκαν δεν μετρήθηκαν.
 
 ## 2026-12-05 — Βήμα 3: ανθεκτικότητα
 

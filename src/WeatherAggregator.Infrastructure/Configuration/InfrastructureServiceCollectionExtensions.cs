@@ -1,11 +1,12 @@
 using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 using Polly;
 using WeatherAggregator.Core.Abstractions;
+using WeatherAggregator.Core.Services;
+using WeatherAggregator.Infrastructure.Http;
 using WeatherAggregator.Infrastructure.Providers.MetNorway;
 using WeatherAggregator.Infrastructure.Providers.OpenMeteo;
 using WeatherAggregator.Infrastructure.Providers.SevenTimer;
@@ -24,12 +25,10 @@ public static class InfrastructureServiceCollectionExtensions
     {
         services.AddProvidersOptions(configuration);
 
-        // MET Norway reads the clock; registered here too so the providers resolve without AddCore.
-        services.TryAddSingleton(TimeProvider.System);
-
-        services.AddProvider<OpenMeteoProvider>(OpenMeteoProvider.BaseAddress);
+        services.AddProvider<OpenMeteoProvider>(OpenMeteoProvider.ProviderKey, OpenMeteoProvider.BaseAddress);
 
         services.AddProvider<MetNorwayProvider>(
+                MetNorwayProvider.ProviderKey,
                 MetNorwayProvider.BaseAddress,
                 (options, client) => client.DefaultRequestHeaders.UserAgent.ParseAdd(options.MetNorway.UserAgent))
             // MET Norway's terms require clients to accept gzip.
@@ -38,7 +37,7 @@ public static class InfrastructureServiceCollectionExtensions
                 AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
             });
 
-        services.AddProvider<SevenTimerProvider>(SevenTimerProvider.BaseAddress);
+        services.AddProvider<SevenTimerProvider>(SevenTimerProvider.ProviderKey, SevenTimerProvider.BaseAddress);
 
         return services;
     }
@@ -64,10 +63,11 @@ public static class InfrastructureServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers the provider's typed HttpClient with the resilience pipeline and exposes it as <see cref="IWeatherProvider"/>.
+    /// Registers the provider's typed HttpClient with the resilience pipeline and statistics, and exposes it as <see cref="IWeatherProvider"/>.
     /// </summary>
     private static IHttpClientBuilder AddProvider<TProvider>(
         this IServiceCollection services,
+        string key,
         Uri baseAddress,
         Action<ProvidersOptions, HttpClient>? configure = null)
         where TProvider : class, IWeatherProvider
@@ -84,6 +84,12 @@ public static class InfrastructureServiceCollectionExtensions
         });
 
         builder.AddStandardResilienceHandler().Configure(ApplyResilience);
+
+        // Added after the resilience handler, so it runs inside it: once per attempt, retries included.
+        builder.AddHttpMessageHandler(sp => new RequestStatisticsHandler(
+            sp.GetRequiredService<RequestStatistics>(),
+            sp.GetRequiredService<TimeProvider>(),
+            key));
 
         return builder;
     }

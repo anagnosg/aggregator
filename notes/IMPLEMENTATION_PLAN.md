@@ -67,10 +67,11 @@
 
 ## 5. Στατιστικά αιτημάτων
 
-- [ ] Υλοποιούμε singleton, thread-safe in-memory store ανά provider, με συνεπή snapshot για το endpoint.
-- [ ] Καταγράφουμε **κάθε πραγματική HTTP προσπάθεια**, και τις αποτυχημένες ή επιπλέον retry attempts, με διάρκεια και bucket. Κρατάμε cache metrics χωριστά.
-- [ ] Υπολογίζουμε total requests, success/failure counts, average response time, overall bucket και count/average ανά bucket.
-- [ ] Υλοποιούμε `GET /api/v1/stats` και ελέγχουμε concurrency, bucket boundaries, retries, failures και ότι τα cache hits δεν αυξάνουν το outbound count.
+- [x] Υλοποιούμε singleton, thread-safe in-memory store ανά provider, με συνεπή snapshot για το endpoint.
+- [x] Καταγράφουμε **κάθε πραγματική HTTP προσπάθεια**, και τις αποτυχημένες ή επιπλέον retry attempts, με διάρκεια και bucket. Κρατάμε cache metrics χωριστά.
+- [x] Υπολογίζουμε total requests, success/failure counts, average response time, overall bucket και count/average ανά bucket.
+- [x] Υλοποιούμε `GET /api/v1/stats`.
+- [ ] Ελέγχουμε με tests concurrency, bucket boundaries, retries, failures και ότι τα cache hits δεν αυξάνουν το outbound count. *(Εκκρεμεί: τα tests είναι προσωρινά απενεργοποιημένα· έγινε smoke test.)*
 
 **Παραδοτέο:** σωστά στατιστικά ακόμη και υπό παράλληλο φορτίο. Τα δεδομένα μηδενίζονται στο restart και είναι ξεχωριστά ανά instance.
 

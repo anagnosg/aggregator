@@ -22,7 +22,9 @@ public sealed class MetNorwayProvider(HttpClient client, TimeProvider time) : IW
     /// </summary>
     private static readonly TimeSpan MinimumInterval = TimeSpan.FromHours(3);
 
-    public string Key => "met-norway";
+    public const string ProviderKey = "met-norway";
+
+    public string Key => ProviderKey;
 
     /// <summary>
     /// Fetches the <c>compact</c> forecast, or confirms with 304 that the cached one is still current.

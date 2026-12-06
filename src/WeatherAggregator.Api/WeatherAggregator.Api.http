@@ -4,3 +4,8 @@ GET {{WeatherAggregator.Api_HostAddress}}/api/v1/forecasts?latitude=37.9838&long
 Accept: application/json
 
 ###
+
+GET {{WeatherAggregator.Api_HostAddress}}/api/v1/stats
+Accept: application/json
+
+###

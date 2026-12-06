@@ -13,7 +13,9 @@ public sealed class OpenMeteoProvider(HttpClient client) : IWeatherProvider
 {
     public static readonly Uri BaseAddress = new("https://api.open-meteo.com/");
 
-    public string Key => "open-meteo";
+    public const string ProviderKey = "open-meteo";
+
+    public string Key => ProviderKey;
 
     /// <summary>
     /// Fetches hourly temperature and humidity in UTC; no caching headers, so the common fresh TTL applies.

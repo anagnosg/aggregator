@@ -11,6 +11,8 @@ builder.Services.AddWeatherProviders(builder.Configuration);
 
 var app = builder.Build();
 
+app.StartRequestStatistics();
+
 // GlobalExceptionHandler handles every exception; the empty fallback only satisfies the middleware's setup check.
 app.UseExceptionHandler(_ => { });
 app.UseStatusCodePages(StatusCodeErrors.WriteAsync);

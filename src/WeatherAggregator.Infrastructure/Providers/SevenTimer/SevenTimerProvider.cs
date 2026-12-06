@@ -15,7 +15,9 @@ public sealed class SevenTimerProvider(HttpClient client) : IWeatherProvider
 
     private const string CivilProduct = "civil";
 
-    public string Key => "7timer";
+    public const string ProviderKey = "7timer";
+
+    public string Key => ProviderKey;
 
     /// <summary>
     /// Fetches the CIVIL product and maps its points; no caching headers, so the common fresh TTL applies.

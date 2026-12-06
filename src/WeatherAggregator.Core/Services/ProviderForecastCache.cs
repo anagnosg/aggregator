@@ -16,16 +16,22 @@ public sealed class ProviderForecastCache : IDisposable
 {
     private readonly CacheOptions _options;
     private readonly TimeProvider _time;
+    private readonly RequestStatistics _statistics;
     private readonly ILogger<ProviderForecastCache> _logger;
     private readonly MemoryCache _entries;
 
     // Outbound calls in progress, one per key; later requests for the key await the same task.
     private readonly ConcurrentDictionary<CacheKey, Lazy<Task<CachedForecast>>> _inFlight = new();
 
-    public ProviderForecastCache(IOptions<CacheOptions> options, TimeProvider time, ILogger<ProviderForecastCache> logger)
+    public ProviderForecastCache(
+        IOptions<CacheOptions> options,
+        TimeProvider time,
+        RequestStatistics statistics,
+        ILogger<ProviderForecastCache> logger)
     {
         _options = options.Value;
         _time = time;
+        _statistics = statistics;
         _logger = logger;
         _entries = new MemoryCache(new MemoryCacheOptions { SizeLimit = _options.MaxEntries });
     }
@@ -44,6 +50,7 @@ public sealed class ProviderForecastCache : IDisposable
 
         if (cached is not null && IsFresh(cached))
         {
+            _statistics.RecordCacheHit(provider.Key);
             return Fresh(provider, cached);
         }
 
