@@ -57,6 +57,20 @@ public sealed class OpenMeteoProviderTests
     }
 
     /// <summary>
+    /// Open-Meteo gives no caching hints, so the common fresh time applies.
+    /// </summary>
+    [Fact]
+    public async Task Gives_no_expiry_so_the_common_fresh_ttl_applies()
+    {
+        var provider = Provider("""{"hourly":{"time":[],"temperature_2m":[],"relative_humidity_2m":[]}}""");
+
+        var response = await provider.GetForecastAsync(37.98, 23.72, null, CancellationToken.None);
+
+        Assert.Null(response.ExpiresAtUtc);
+        Assert.Null(response.LastModified);
+    }
+
+    /// <summary>
     /// A provider whose HTTP calls return this JSON.
     /// </summary>
     private static OpenMeteoProvider Provider(string json) => new(new StubHttpHandler(json).CreateClient());

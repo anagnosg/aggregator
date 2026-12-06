@@ -61,7 +61,7 @@
 - [x] Ορίζουμε provider-specific fresh TTL και ανώτατο stale διάστημα σύμφωνα με τους όρους των APIs. Για MET Norway χειριζόμαστε `Expires`, `Last-Modified` και conditional requests/`304`. *(Κοινό fresh TTL και stale όριο από config· ο provider μπορεί να δώσει δική του λήξη, όπως ο MET.)*
 - [x] Σε fresh hit επιστρέφουμε cached δεδομένα. Μετά το fresh TTL επιχειρούμε refresh· σε αποτυχία επιτρέπουμε μόνο ακόμη χρήσιμα stale δεδομένα του **ίδιου** provider και δηλώνουμε την ηλικία τους (`retrievedAtUtc`).
 - [x] Συντονίζουμε ταυτόχρονα cache misses/refreshes ανά key ώστε να αποφεύγονται πολλαπλές ίδιες outbound κλήσεις.
-- [ ] Με ελεγχόμενο ρολόι ελέγχουμε fresh hit, refresh, stale fallback, stale expiry, διαφορετικά keys και concurrent misses. *(Εκκρεμεί: βήμα 6, Γ.)*
+- [x] Με ελεγχόμενο ρολόι ελέγχουμε fresh hit, refresh, stale fallback, stale expiry, διαφορετικά keys και concurrent misses. *(`ProviderForecastCacheTests` με `FakeTimeProvider`· οι κανόνες του MET στα tests του provider.)*
 
 **Παραδοτέο:** λιγότερες εξωτερικές κλήσεις και σαφές, χρονικά περιορισμένο fallback.
 

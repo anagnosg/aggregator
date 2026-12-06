@@ -223,7 +223,7 @@
 
 ## 2026-12-05 — Βήμα 4: cache και stale δεδομένα
 
-**Κατάσταση:** Αποφασίστηκε και υλοποιήθηκε. Μένουν τα tests (βήμα 6, Γ).
+**Κατάσταση:** Αποφασίστηκε, υλοποιήθηκε και ελέγχθηκε με tests (βήμα 6, Γ).
 
 - [x] **Μέγιστη ηλικία stale:** `Providers:Cache:MaxStaleAge`, 6 ώρες (1 λεπτό–7 ημέρες, όχι μικρότερη από το `FreshTtl`)· μετά τα δεδομένα σβήνονται και η αποτυχία δίνει `unavailable`.
 - [x] **Ηλικία δεδομένων στο response:** νέο πεδίο `retrievedAtUtc` σε κάθε provider της λίστας `providers` (πότε ήρθαν τα δεδομένα)· `null` για `unavailable`. Σε `304` του MET γίνεται «τώρα», γιατί ο provider επιβεβαίωσε ότι τα δεδομένα ισχύουν.
@@ -246,9 +246,9 @@
 
 ## 2026-12-06 — Βήμα 6: tests
 
-**Κατάσταση:** Έγιναν το Α (επαναφορά) και το Β (endpoint tests)· ακολουθούν το Γ (εκκρεμότητες των βημάτων 3–5) και το Δ (acceptance tests).
+**Κατάσταση:** Έγιναν το Α (επαναφορά), το Β (endpoint tests) και το Γ για την cache· ακολουθούν τα stats και η ανθεκτικότητα του Γ, και το Δ (acceptance tests).
 
-- [x] **Σειρά:** Α (επαναφορά των υπαρχόντων tests) → Β (endpoint tests) → Γ (cache, stats, resilience)· ένα commit για κάθε κομμάτι.
+- [x] **Σειρά:** Α (επαναφορά των υπαρχόντων tests) → Β (endpoint tests) → Γ (cache, stats, resilience)· ένα commit για κάθε κομμάτι, και τρία για το Γ.
 - [x] **Χωρίς τέταρτο provider:** το item αφαιρείται από το βήμα 6.
 - [x] **Φάκελοι:** ένα test project με φακέλους που ακολουθούν το `src`: `Api/Controllers/`, `Core/Services/`, `Infrastructure/Providers/<Provider>/`, `Infrastructure/Configuration/`, και `TestDoubles/`. Ένα αρχείο tests ανά provider.
 - [x] **Χωρίς live κλήσεις:** το `TestDoubles/TestApi` (`WebApplicationFactory`) βάζει in-memory providers και δίνει σε κάθε HttpClient το `BlockedNetworkHandler`, που αποτυγχάνει αν κάτι πάει να βγει στο δίκτυο.
@@ -262,6 +262,14 @@
 - [x] **`500 INTERNAL_ERROR`:** χωρίς test· θα χρειαζόταν τεχνητό σφάλμα.
 - [x] **OpenAPI:** μικρό test ότι το έγγραφο περιέχει τα δύο endpoints και τις απαντήσεις `200`, `400`, `503` του forecasts.
 - [x] **`TestApi` χωρίς providers** κρατά τους πραγματικούς, με το δίκτυο πάντα μπλοκαρισμένο.
+- [x] **Γ, timeout:** το test του timeout ανά προσπάθεια μένει, αν και κρατά ~2–3 s πραγματικού χρόνου.
+- [x] **`TestDoubles/ScriptedProvider`:** provider που απαντά με βήματα που ορίζει το test (απάντηση, αποτυχία, ή δική του συνάρτηση) και θυμάται το `lastModified` που πήρε.
+- **Γ (cache), 2026-12-06:** 86 tests περνούν.
+  - Cache με `FakeTimeProvider`: fresh hit (μετριέται ως cache hit), refresh μετά το TTL, λήξη του provider αντί για TTL, stale όταν το refresh αποτύχει, `unavailable` μετά το `MaxStaleAge`, «not modified» με νέο χρόνο ανάκτησης.
+  - Κοινή κλήση: 10 ταυτόχρονα αιτήματα κάνουν 1 κλήση· ένας client που φεύγει δεν ακυρώνει την κοινή κλήση.
+  - Keys: στρογγύλευση στο 4ο δεκαδικό, διαφορετικές τοποθεσίες χωριστά.
+  - MET: `If-Modified-Since` μόνο όταν δοθεί, `304` χωρίς σημεία, λήξη = max(`Expires`, τώρα + 3 ώρες), επιστροφή του `Last-Modified`.
+  - Open-Meteo και 7Timer δεν δίνουν λήξη, οπότε ισχύει το κοινό TTL.
 - **Β, 2026-12-06:** 68 tests περνούν.
   - Ακριβές error code για κάθε άκυρο query, και `VALIDATION_FAILED` με λίστα για πολλά λάθη.
   - Μερικό `200`, φίλτρο `provider`, `404`/`405` με το κοινό error model.
