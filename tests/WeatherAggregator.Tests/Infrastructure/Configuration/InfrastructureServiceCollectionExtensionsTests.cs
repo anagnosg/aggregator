@@ -53,6 +53,10 @@ public sealed class InfrastructureServiceCollectionExtensionsTests
     [InlineData("Statistics:FastBelow", "00:00:00.300", "FastBelow")]
     [InlineData("Statistics:Anomalies:Window", "00:00:30", "Window")]
     [InlineData("Statistics:Anomalies:Window", "00:05:05", "Window")]
+    [InlineData("Statistics:Anomalies:CheckInterval", "00:10:00", "CheckInterval")]
+    [InlineData("Statistics:Anomalies:Threshold", "0", "Threshold")]
+    [InlineData("Statistics:Anomalies:MinimumWindowAttempts", "0", "MinimumWindowAttempts")]
+    [InlineData("Statistics:Anomalies:MinimumBaselineAttempts", "0", "MinimumBaselineAttempts")]
     public void Api_does_not_start_with_invalid_settings(string key, string value, string expectedInMessage)
     {
         using var api = new TestApi().WithWebHostBuilder(b => b.UseSetting(key, value));

@@ -53,6 +53,11 @@ public sealed class RequestStatistics
     }
 
     /// <summary>
+    /// The recent performance of every provider that has records.
+    /// </summary>
+    public IReadOnlyList<RecentPerformance> GetRecentPerformance() => GetRecentPerformance(_providers.Keys);
+
+    /// <summary>
     /// One provider's statistics, with its overall bucket from the average time.
     /// </summary>
     private ProviderStatistics StatisticsOf(string provider)
