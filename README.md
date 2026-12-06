@@ -2,6 +2,34 @@
 
 ASP.NET Core 10 API that retrieves temperature and relative humidity forecasts from Open-Meteo, MET Norway Locationforecast, and 7Timer concurrently.
 
+One request returns the forecasts of all three providers for a location as a single list that can be filtered and sorted, so the providers can be compared at the same UTC time. A second endpoint reports, per provider, the outbound requests and their response times.
+
+## Overview
+
+```mermaid
+flowchart LR
+    Client -->|GET /api/v1/forecasts| Forecasts[ForecastsController<br/>validation]
+    Forecasts --> Aggregator[ForecastAggregator<br/>filter, sort, limit]
+    Aggregator -->|one call per provider, in parallel| Cache[ProviderForecastCache<br/>fresh, stale, one call per key]
+    Cache -->|not fresh| Adapter[Provider adapter<br/>Open-Meteo, MET Norway, 7Timer]
+    Adapter --> Pipeline[Resilience pipeline<br/>retries, timeouts, circuit breaker]
+    Pipeline --> Recorder[RequestStatisticsHandler<br/>times every attempt]
+    Recorder --> External[(External APIs)]
+    Recorder --> Statistics[RequestStatistics<br/>in memory]
+    Cache -->|fresh hit| Statistics
+    Client -->|GET /api/v1/stats| Stats[StatsController]
+    Stats --> Statistics
+```
+
+Main design decisions:
+
+- **Adapters behind one interface.** Each provider is an `IWeatherProvider` that maps its own JSON to common forecast points. A new provider is one class and one registration line (see [Project structure](#project-structure)).
+- **A flat list of points.** Every point carries its provider and UTC time. Each provider keeps its own range and interval, and they are compared only at identical timestamps.
+- **A failing provider never fails the request.** Each provider gets a status (`fresh`, `stale` or `unavailable`); the API returns `503` only when every selected provider fails.
+- **Cache with stale fallback.** Data is cached per provider and location. Concurrent requests share one outbound call, and older data is returned as `stale` when a refresh fails.
+- **Statistics count real outbound attempts.** They are recorded inside the resilience pipeline, so every retry counts and cache hits do not.
+- **One error model.** Every error has the same body with its own code (see [Errors](#errors)).
+
 ## Run
 
 Requires .NET SDK 10:
@@ -37,7 +65,59 @@ Open the repository folder in VS Code and install the recommended C# extension. 
 | `sort` | `time_asc` (default), `time_desc`, `temperature_asc`, `temperature_desc`; case-insensitive. |
 | `limit` | 1..500; default 100. Applied after filtering and sorting. |
 
-The response is `{ "providers": [...], "forecasts": [...] }`. Each entry in `providers` has a `provider` key, a `status` and `retrievedAtUtc`, the time its data was fetched (`null` when `unavailable`). The status is `fresh` (new data, or cached data still within its fresh time), `stale` (the provider failed, so older cached data from the same provider is returned) or `unavailable` (it failed and nothing usable is cached). Returns `200` if at least one selected provider has data, `400` for an invalid query, or `503` if all selected providers fail (see [Errors](#errors)). A valid time filter can return `200` with an empty forecast list. Each forecast includes `provider`, `forecastAtUtc`, `temperatureC`, and `relativeHumidityPercent`. All timestamps in requests and responses are UTC ISO 8601 ending in `Z`, for example `2026-12-05T12:00:00Z`. Each provider returns its own natural range (Open-Meteo 7 days, MET Norway about 9 days, 7Timer 8 days) and interval; compare providers only at identical UTC timestamps. A point whose temperature or humidity is missing or not numeric is omitted; the provider's other points are still returned.
+The response is `{ "providers": [...], "forecasts": [...] }`:
+
+- Each entry in `providers` has a `provider` key, a `status` and `retrievedAtUtc`, the time its data was fetched (`null` when `unavailable`).
+- The status is `fresh` (new data, or cached data still within its fresh time), `stale` (the provider failed, so older cached data from the same provider is returned) or `unavailable` (it failed and nothing usable is cached).
+- Each forecast has `provider`, `forecastAtUtc`, `temperatureC` (degrees Celsius) and `relativeHumidityPercent` (0 to 100).
+- All timestamps in requests and responses are UTC ISO 8601 ending in `Z`, for example `2026-12-05T12:00:00Z`.
+- Each provider returns its own natural range (Open-Meteo 7 days, MET Norway about 9 days, 7Timer 8 days) and interval; compare providers only at identical UTC timestamps.
+- A point whose temperature or humidity is missing or not numeric is omitted; the provider's other points are still returned.
+
+Status codes: `200` if at least one selected provider has data, `400` for an invalid query, `503` if all selected providers fail (see [Errors](#errors)). A valid time filter can return `200` with an empty forecast list.
+
+**`200`, all providers.** `GET /api/v1/forecasts?latitude=37.9838&longitude=23.7275&from=2026-12-07T12:00:00Z&to=2026-12-07T12:00:00Z`:
+
+```json
+{
+  "providers": [
+    { "provider": "open-meteo", "status": "fresh", "retrievedAtUtc": "2026-12-06T12:18:57.2105517Z" },
+    { "provider": "met-norway", "status": "fresh", "retrievedAtUtc": "2026-12-06T12:18:57.2201333Z" },
+    { "provider": "7timer", "status": "fresh", "retrievedAtUtc": "2026-12-06T12:18:57.3025762Z" }
+  ],
+  "forecasts": [
+    { "provider": "7timer", "forecastAtUtc": "2026-12-07T12:00:00Z", "temperatureC": 2, "relativeHumidityPercent": 47 },
+    { "provider": "met-norway", "forecastAtUtc": "2026-12-07T12:00:00Z", "temperatureC": 6.6, "relativeHumidityPercent": 55.9 },
+    { "provider": "open-meteo", "forecastAtUtc": "2026-12-07T12:00:00Z", "temperatureC": 6.3, "relativeHumidityPercent": 59 }
+  ]
+}
+```
+
+**`200`, partial.** MET Norway failed but has older cached data; 7Timer failed with nothing cached:
+
+```json
+{
+  "providers": [
+    { "provider": "open-meteo", "status": "fresh", "retrievedAtUtc": "2026-12-06T12:18:57.2105517Z" },
+    { "provider": "met-norway", "status": "stale", "retrievedAtUtc": "2026-12-06T09:02:11.4810266Z" },
+    { "provider": "7timer", "status": "unavailable", "retrievedAtUtc": null }
+  ],
+  "forecasts": [
+    { "provider": "met-norway", "forecastAtUtc": "2026-12-07T12:00:00Z", "temperatureC": 6.4, "relativeHumidityPercent": 57.1 },
+    { "provider": "open-meteo", "forecastAtUtc": "2026-12-07T12:00:00Z", "temperatureC": 6.3, "relativeHumidityPercent": 59 }
+  ]
+}
+```
+
+**`503`.** Every selected provider failed and none has usable cached data:
+
+```json
+{
+  "code": "PROVIDERS_UNAVAILABLE",
+  "message": "No selected provider returned forecasts.",
+  "devMessage": "No selected provider returned forecasts."
+}
+```
 
 ## Errors
 
@@ -122,6 +202,22 @@ MET Norway sets its own expiry, in every environment, as its terms require: the 
 - **`cacheHits`** counts requests answered from fresh cached data without an outbound call.
 - Every registered provider is listed, with zeros before its first call.
 
+**Thread safety.** Many requests record at the same time. Each provider has its own counters behind a lock, so an attempt updates its bucket, its total time and its success or failure count together. A snapshot copies each provider's counters under the same lock, so `totalRequests` always equals `successfulRequests + failedRequests` and the bucket counts. The providers are kept in a `ConcurrentDictionary`. The statistics service is a singleton, and `since` is set when the application starts.
+
+## Testing
+
+```powershell
+dotnet test WeatherAggregator.slnx
+```
+
+- **`WeatherAggregator.Tests`** runs without the network. Fake providers and HTTP handlers replace the live services, and the in-memory API gets a handler that fails any call to the network. It covers:
+  - the provider adapters: JSON mapping, missing values, MET Norway's caching headers;
+  - the aggregator and the cache, with a fake clock: fresh, refresh, stale, expiry, one call per key;
+  - the statistics: buckets, averages, concurrent records, the timing handler;
+  - the resilience pipeline of a real provider client: retries, `429` and `403`, attempt timeout, circuit breaker;
+  - the HTTP endpoints: response shape, every error code, partial `200`, `503`, `404`, `405`, OpenAPI.
+- **`WeatherAggregator.AcceptanceTests`** calls the live APIs: one test per provider, and an end-to-end test of `/forecasts` and `/stats`. It is skipped unless `RUN_ACCEPTANCE_TESTS=1` (see [Run](#run)), so a provider that changes its format is caught without making the normal test run depend on the network.
+
 ## Project structure
 
 | Project | Contents | Depends on |
@@ -157,10 +253,23 @@ Provider settings live in the `Providers` section of `appsettings.json`, and the
 
 Settings are validated at startup: an invalid value stops the API with a message naming the setting. Override any value with an environment variable that uses `__` as the separator, for example `Providers__Cache__FreshTtl=00:05:00`. None of the current providers needs an API key. Any future key or other secret belongs in user secrets or environment variables, never in the repository.
 
-## Provider access
+## Provider terms and limits
 
-- [Open-Meteo](https://open-meteo.com/en/terms): free endpoint is for non-commercial use and requires attribution.
-- [MET Norway](https://api.met.no/doc/TermsOfService): the developer must read and accept its terms before using the live integration. Set `Providers:MetNorway:UserAgent` to a genuine project identifier/contact. Its terms require respecting `Expires` and using `If-Modified-Since`; the adapter does both (see [Cache](#cache)).
-- [7Timer](https://www.7timer.info/doc.php): non-commercial use only; the provider asks developers to notify it. The adapter parses `rh2m` percentages such as `70%`.
+None of the providers needs an API key. Their terms and limits, as documented on 2026-12-05:
 
-`WeatherAggregator.Tests` uses fake providers and HTTP handlers and never calls the live services. `WeatherAggregator.AcceptanceTests` does, and runs only with `RUN_ACCEPTANCE_TESTS=1`.
+| | Open-Meteo | MET Norway | 7Timer |
+| --- | --- | --- | --- |
+| Use | Non-commercial on the free API ([terms](https://open-meteo.com/en/terms)) | Open data under its terms ([terms](https://api.met.no/doc/TermsOfService)) | Non-commercial; asks developers to notify it ([doc](https://www.7timer.info/doc.php)) |
+| Rate limit | Under 600 per minute, 5,000 per hour, 10,000 per day, per IP | Under 20 requests per second; above that `429` | Not stated |
+| Identification | None | An identifying `User-Agent` is required; without one, `403` | None |
+| Caching rules | Not stated | No new request before `Expires`; `If-Modified-Since` when data is cached; at least 3 hours between requests outside the Nordics | Not stated |
+| Attribution | CC BY 4.0, "Weather data by Open-Meteo.com" | CC BY 4.0 | Not required |
+
+How the API respects them:
+
+- **Fewer calls.** The cache answers repeated requests for the same location, and concurrent requests share one outbound call. In production data stays fresh for 30 minutes, within the update rate of every provider.
+- **MET Norway.** The adapter sends `Providers:MetNorway:UserAgent`, accepts gzip, waits for the later of `Expires` and 3 hours, and then asks with `If-Modified-Since` (see [Cache](#cache)). The developer must read and accept MET's terms and set a genuine identifier before using the live integration.
+- **Rate limits.** `429` is retried with backoff and a `Retry-After` header is respected. If a provider keeps failing, the circuit breaker stops calling it for a while.
+- **Permanent errors** such as `403` are not retried.
+
+Weather data by [Open-Meteo.com](https://open-meteo.com/) and [MET Norway](https://api.met.no/), both under CC BY 4.0, and by [7Timer](https://www.7timer.info/).
