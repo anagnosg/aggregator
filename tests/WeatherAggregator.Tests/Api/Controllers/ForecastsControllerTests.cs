@@ -1,21 +1,18 @@
-// Tests are disabled until further notice; remove #if false and #endif to enable them again.
-#if false
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using WeatherAggregator.Api.Dtos;
-using WeatherAggregator.Core.Abstractions;
 using WeatherAggregator.Core.Models;
 using WeatherAggregator.Tests.TestDoubles;
 
-namespace WeatherAggregator.Tests.Controllers;
+namespace WeatherAggregator.Tests.Api.Controllers;
 
-public sealed class ForecastsControllerTests(ForecastsControllerTests.StubApi api) : IClassFixture<ForecastsControllerTests.StubApi>
+/// <summary>
+/// <c>GET /api/v1/forecasts</c> through the real API, with an in-memory provider.
+/// </summary>
+public sealed class ForecastsControllerTests(ForecastsControllerTests.StubApi api)
+    : IClassFixture<ForecastsControllerTests.StubApi>
 {
     private static readonly DateTimeOffset Time = new(2026, 12, 6, 12, 0, 0, TimeSpan.Zero);
 
@@ -24,19 +21,14 @@ public sealed class ForecastsControllerTests(ForecastsControllerTests.StubApi ap
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
     };
 
-    /// <summary>The real API with a single in-memory provider "stub" instead of the live providers.</summary>
-    public sealed class StubApi : WebApplicationFactory<Program>
-    {
-        protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder) =>
-            builder.ConfigureTestServices(services => ReplaceProviders(services, new StubProvider("stub", new ForecastPoint("stub", Time, 21, 60))));
-    }
+    /// <summary>
+    /// The test API with one provider, <c>stub</c>, that returns one point.
+    /// </summary>
+    public sealed class StubApi() : TestApi(new StubProvider("stub", new ForecastPoint("stub", Time, 21, 60)));
 
-    private static void ReplaceProviders(IServiceCollection services, params IWeatherProvider[] providers)
-    {
-        services.RemoveAll<IWeatherProvider>();
-        foreach (var provider in providers) services.AddSingleton(provider);
-    }
-
+    /// <summary>
+    /// A successful response lists the provider and its points, with times ending in <c>Z</c>.
+    /// </summary>
     [Fact]
     public async Task Returns_providers_and_forecasts_with_utc_z_timestamps()
     {
@@ -44,14 +36,23 @@ public sealed class ForecastsControllerTests(ForecastsControllerTests.StubApi ap
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("\"forecastAtUtc\":\"2026-12-06T12:00:00Z\"", await response.Content.ReadAsStringAsync());
+
         var body = await response.Content.ReadFromJsonAsync<ForecastResponse>(Json);
         Assert.NotNull(body);
-        Assert.Equal(new ProviderStatusDto("stub", ProviderStatus.Fresh), Assert.Single(body.Providers));
+
+        var provider = Assert.Single(body.Providers);
+        Assert.Equal("stub", provider.Provider);
+        Assert.Equal(ProviderStatus.Fresh, provider.Status);
+        Assert.NotNull(provider.RetrievedAtUtc);
+
         var point = Assert.Single(body.Forecasts);
         Assert.Equal(21, point.TemperatureC);
         Assert.Equal(60, point.RelativeHumidityPercent);
     }
 
+    /// <summary>
+    /// Valid queries, including the limits of every parameter, return 200.
+    /// </summary>
     [Theory]
     [InlineData("latitude=-90&longitude=-180")]
     [InlineData("latitude=90&longitude=180")]
@@ -72,6 +73,9 @@ public sealed class ForecastsControllerTests(ForecastsControllerTests.StubApi ap
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    /// <summary>
+    /// Invalid queries return 400 with the common error model.
+    /// </summary>
     [Theory]
     [InlineData("longitude=2")]
     [InlineData("latitude=1")]
@@ -94,27 +98,31 @@ public sealed class ForecastsControllerTests(ForecastsControllerTests.StubApi ap
     [InlineData("latitude=1&longitude=2&from=yesterdayZ")]
     [InlineData("latitude=1&longitude=2&to=2026-12-06T12:00:00")]
     [InlineData("latitude=1&longitude=2&from=2026-12-06T13:00:00Z&to=2026-12-06T12:00:00Z")]
-    public async Task Rejects_invalid_queries_with_problem_details(string query)
+    public async Task Rejects_invalid_queries_with_the_error_model(string query)
     {
         var response = await api.CreateClient().GetAsync($"/api/v1/forecasts?{query}");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        var body = await response.Content.ReadFromJsonAsync<ErrorResponse>(Json);
+        Assert.NotNull(body);
+        Assert.False(string.IsNullOrWhiteSpace(body.Code));
     }
 
+    /// <summary>
+    /// When every provider fails, the response is 503 with <c>PROVIDERS_UNAVAILABLE</c>.
+    /// </summary>
     [Fact]
-    public async Task Returns_503_with_provider_statuses_when_all_providers_fail()
+    public async Task Returns_503_when_all_providers_fail()
     {
-        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
-            b.ConfigureTestServices(services => ReplaceProviders(services, StubProvider.Failing("a"), StubProvider.Failing("b"))));
+        await using var failingApi = new TestApi(StubProvider.Failing("a"), StubProvider.Failing("b"));
 
-        var response = await factory.CreateClient().GetAsync("/api/v1/forecasts?latitude=1&longitude=2");
+        var response = await failingApi.CreateClient().GetAsync("/api/v1/forecasts?latitude=1&longitude=2");
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<ForecastResponse>(Json);
+
+        var body = await response.Content.ReadFromJsonAsync<ErrorResponse>(Json);
         Assert.NotNull(body);
-        Assert.All(body.Providers, p => Assert.Equal(ProviderStatus.Unavailable, p.Status));
-        Assert.Empty(body.Forecasts);
+        Assert.Equal("PROVIDERS_UNAVAILABLE", body.Code);
     }
 }
-#endif

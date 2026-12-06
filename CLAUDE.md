@@ -40,7 +40,7 @@ dotnet run --project src/WeatherAggregator.Api --urls http://localhost:5000
 - 2026-12-05 — Οι παρατηρήσεις του χρήστη καταγράφονται σε αυτό το αρχείο.
 - 2026-12-05 — Validation με FluentValidation, validators στο `Api/Validators/`, κλήση από τον controller με **validate and throw**.
 - 2026-12-05 — Κάθε σφάλμα επιστρέφει ένα κοινό error model με `code`, `message` και `devMessage`· κάθε περίπτωση έχει δικό της error code (πιθανώς μέσω error factory).
-- 2026-12-05 — **Δεν ασχολούμαστε με tests** μέχρι να το πει ο χρήστης.
+- 2026-12-05 — **Δεν ασχολούμαστε με tests** μέχρι να το πει ο χρήστης. *2026-12-06: ο χρήστης τα ενεργοποίησε· XML summaries και σε test classes, helpers και test methods.*
 - 2026-12-05 — Ένα σφάλμα είναι μόνο `code` + `description`· χωρίς `ErrorKind` ή άλλη κατηγορία.
 - 2026-12-05 — Το `devMessage` υπάρχει σε όλα τα περιβάλλοντα· stack trace μόνο στα απρόβλεπτα σφάλματα, αλλιώς το message.
 - 2026-12-05 — XML `<summary>` σε όλους τους τύπους και όλες τις μεθόδους (και private)· όχι σε properties και enum members εκτός αν χρειάζεται. Τα summaries είναι μικρά: μία σύντομη πρόταση, με τα `<summary>` και `</summary>` σε δικές τους γραμμές.

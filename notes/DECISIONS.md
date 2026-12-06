@@ -216,14 +216,14 @@
 - [x] **Codes ως strings**, π.χ. `LATITUDE_OUT_OF_RANGE`, σε κεντρικό κατάλογο.
 - [x] **`devMessage`:** σε όλα τα περιβάλλοντα. Stack trace (`exception.ToString()`) μόνο στα απρόβλεπτα σφάλματα (500)· στα αναμενόμενα (validation, `AppException`) μόνο το message.
 - [ ] **`503`:** το περιεχόμενο (π.χ. ποιοι providers απέτυχαν) θα αποφασιστεί αργότερα.
-- [x] **Tests:** όλα σε σχόλια μέχρι νεωτέρας.
+- [x] **Tests:** όλα σε σχόλια μέχρι νεωτέρας. *Ενεργοποιήθηκαν στις 2026-12-06 (βλ. «Βήμα 6: tests»).*
 - [x] **Λάθη μορφής από τους binders** (`latitude=abc`, `sort=price`, `from` χωρίς `Z`): μετατρέπονται στο ίδιο error model μέσω του `InvalidModelStateResponseFactory`, με ένα γενικό code `INVALID_FORMAT` ανά πεδίο. Ξεχωριστά codes ανά τύπο ίσως αργότερα.
 - [x] **HTTP status.** Το ορίζει το exception: `ValidationException` → `400`, `AppException(error, statusCode)` → το δικό του, οτιδήποτε άλλο → `500`. Το `503` το πετάει ο controller όταν όλοι οι providers είναι `unavailable`· το Core μένει χωρίς HTTP.
 - [x] **Υλοποίηση.** Φάκελος `Api/ErrorHandling/` (όχι `Errors/`, γιατί το namespace θα συγκρουόταν με την κλάση `Errors`): `Error`, `Errors`, `AppException`, `GlobalExceptionHandler`, `ModelStateErrors` (400 του binder), `StatusCodeErrors` (404, 405 και άλλα χωρίς body → `HTTP_ERROR`). `ErrorResponse` και `ErrorDetail` στο `Api/Dtos/`. Validator στο `Api/Validators/`.
 
 ## 2026-12-05 — Βήμα 4: cache και stale δεδομένα
 
-**Κατάσταση:** Αποφασίστηκε και υλοποιήθηκε. Μένουν τα tests (όταν ενεργοποιηθούν).
+**Κατάσταση:** Αποφασίστηκε και υλοποιήθηκε. Μένουν τα tests (βήμα 6, Γ).
 
 - [x] **Μέγιστη ηλικία stale:** `Providers:Cache:MaxStaleAge`, 6 ώρες (1 λεπτό–7 ημέρες, όχι μικρότερη από το `FreshTtl`)· μετά τα δεδομένα σβήνονται και η αποτυχία δίνει `unavailable`.
 - [x] **Ηλικία δεδομένων στο response:** νέο πεδίο `retrievedAtUtc` σε κάθε provider της λίστας `providers` (πότε ήρθαν τα δεδομένα)· `null` για `unavailable`. Σε `304` του MET γίνεται «τώρα», γιατί ο provider επιβεβαίωσε ότι τα δεδομένα ισχύουν.
@@ -244,9 +244,23 @@
   - Μετά από 30 s ανανεώθηκαν Open-Meteo και 7Timer· ο MET όχι (κανόνας 3 ωρών).
   - Με τους providers ριγμένους μέσω proxy: Open-Meteo και 7Timer `stale` με τα παλιά `retrievedAtUtc`, MET `fresh`, `200`· νέα τοποθεσία `503`.
 
+## 2026-12-06 — Βήμα 6: tests
+
+**Κατάσταση:** Τα tests ενεργοποιήθηκαν (Α)· ακολουθούν τα endpoint tests (Β) και οι εκκρεμότητες των βημάτων 3–5 (Γ).
+
+- [x] **Σειρά:** Α (επαναφορά των υπαρχόντων tests) → Β (endpoint tests) → Γ (cache, stats, resilience)· ένα commit για κάθε κομμάτι.
+- [x] **Χωρίς τέταρτο provider:** το item αφαιρείται από το βήμα 6.
+- [x] **Φάκελοι:** ένα test project με φακέλους που ακολουθούν το `src`: `Api/Controllers/`, `Core/Services/`, `Infrastructure/Providers/<Provider>/`, `Infrastructure/Configuration/`, και `TestDoubles/`. Ένα αρχείο tests ανά provider.
+- [x] **Χωρίς live κλήσεις:** το `TestDoubles/TestApi` (`WebApplicationFactory`) βάζει in-memory providers και δίνει σε κάθε HttpClient το `BlockedNetworkHandler`, που αποτυγχάνει αν κάτι πάει να βγει στο δίκτυο.
+- [x] **Ψεύτικα HTTP:** `TestDoubles/StubHttpHandler`, κοινό για τα tests των providers.
+- [x] **Ελεγχόμενο ρολόι:** `Microsoft.Extensions.TimeProvider.Testing` (`FakeTimeProvider`), όταν χρειαστεί στο Γ.
+- [x] **XML summaries** σε test classes, helpers και test methods.
+- [ ] **Live έλεγχος των providers:** προς απόφαση.
+- **Α, 2026-12-06:** 59 tests περνούν. Το test του παλιού `Providers:Timeout` αντικαταστάθηκε από έλεγχο ότι το `HttpClient.Timeout` είναι άπειρο και τα timeouts του pipeline έρχονται από το config.
+
 ## 2026-12-06 — Βήμα 5: στατιστικά αιτημάτων
 
-**Κατάσταση:** Αποφασίστηκε και υλοποιήθηκε σύμφωνα με το contract του `GET /api/v1/stats`. Μένουν τα tests (όταν ενεργοποιηθούν).
+**Κατάσταση:** Αποφασίστηκε και υλοποιήθηκε σύμφωνα με το contract του `GET /api/v1/stats`. Μένουν τα tests (βήμα 6, Γ).
 
 - [x] **Μέτρηση:** `RequestStatisticsHandler` (`DelegatingHandler`, `Infrastructure/Http/`), προστίθεται **μετά** το resilience handler, άρα τρέχει μέσα του, μία φορά ανά προσπάθεια. Τα retries μετρούν χωριστά· οι κλήσεις που κόβει ανοιχτός circuit breaker δεν στέλνονται και δεν μετρούν.
 - [x] **Επιτυχία:** `2xx` και `304`. Αποτυχία: άλλος κωδικός, timeout προσπάθειας, σφάλμα δικτύου. Ένα `200` είναι επιτυχία ακόμη κι αν το JSON δεν διαβάζεται· τα stats μετρούν την HTTP προσπάθεια.
@@ -267,7 +281,7 @@
 
 ## 2026-12-05 — Βήμα 3: ανθεκτικότητα
 
-**Κατάσταση:** Αποφασίστηκε και υλοποιήθηκε. Ίδια όρια για όλους τους providers. Μένουν τα tests (όταν ενεργοποιηθούν).
+**Κατάσταση:** Αποφασίστηκε και υλοποιήθηκε. Ίδια όρια για όλους τους providers. Μένουν τα tests (βήμα 6, Γ).
 
 Υπήρχαν ήδη: timeout ανά κλήση (το παλιό `Providers:Timeout`), απομόνωση αποτυχίας (ο provider γίνεται `unavailable`), `503` όταν αποτύχουν όλοι, και το φίλτρο `provider` δεν αντικαθίσταται από άλλη πηγή. Λείπουν: retries για παροδικά σφάλματα με backoff και `Retry-After`, συνολικό χρονικό όριο, structured logs και tests με fake HTTP handlers (ανάκαμψη, εξάντληση retries, `429`, μόνιμο σφάλμα, timeout).
 

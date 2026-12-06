@@ -51,7 +51,7 @@
 - [x] Απομονώνουμε την αποτυχία μίας πηγής: οι υπόλοιπες συνεχίζουν και το response δηλώνει μερική επιτυχία και κατάσταση ανά πηγή.
 - [x] Όταν δεν υπάρχει αποτέλεσμα ούτε επιτρεπτό fallback, επιστρέφουμε `503`. Το φίλτρο συγκεκριμένου provider δεν αντικαθίσταται σιωπηρά από άλλη πηγή.
 - [x] Προσθέτουμε structured logs για αποτυχίες/fallback χωρίς credentials.
-- [ ] Ελέγχουμε με fake HTTP handlers προσωρινή αποτυχία που ανακάμπτει, εξάντληση retries, `429`, μόνιμο σφάλμα, timeout, μερική και πλήρη αποτυχία. *(Εκκρεμεί: τα tests είναι προσωρινά απενεργοποιημένα.)*
+- [ ] Ελέγχουμε με fake HTTP handlers προσωρινή αποτυχία που ανακάμπτει, εξάντληση retries, `429`, μόνιμο σφάλμα, timeout, μερική και πλήρη αποτυχία. *(Εκκρεμεί: βήμα 6, Γ.)*
 
 **Παραδοτέο:** προβλέψιμη συμπεριφορά σε αργούς ή μη διαθέσιμους providers.
 
@@ -61,7 +61,7 @@
 - [x] Ορίζουμε provider-specific fresh TTL και ανώτατο stale διάστημα σύμφωνα με τους όρους των APIs. Για MET Norway χειριζόμαστε `Expires`, `Last-Modified` και conditional requests/`304`. *(Κοινό fresh TTL και stale όριο από config· ο provider μπορεί να δώσει δική του λήξη, όπως ο MET.)*
 - [x] Σε fresh hit επιστρέφουμε cached δεδομένα. Μετά το fresh TTL επιχειρούμε refresh· σε αποτυχία επιτρέπουμε μόνο ακόμη χρήσιμα stale δεδομένα του **ίδιου** provider και δηλώνουμε την ηλικία τους (`retrievedAtUtc`).
 - [x] Συντονίζουμε ταυτόχρονα cache misses/refreshes ανά key ώστε να αποφεύγονται πολλαπλές ίδιες outbound κλήσεις.
-- [ ] Με ελεγχόμενο ρολόι ελέγχουμε fresh hit, refresh, stale fallback, stale expiry, διαφορετικά keys και concurrent misses. *(Εκκρεμεί: τα tests είναι προσωρινά απενεργοποιημένα.)*
+- [ ] Με ελεγχόμενο ρολόι ελέγχουμε fresh hit, refresh, stale fallback, stale expiry, διαφορετικά keys και concurrent misses. *(Εκκρεμεί: βήμα 6, Γ.)*
 
 **Παραδοτέο:** λιγότερες εξωτερικές κλήσεις και σαφές, χρονικά περιορισμένο fallback.
 
@@ -71,13 +71,14 @@
 - [x] Καταγράφουμε **κάθε πραγματική HTTP προσπάθεια**, και τις αποτυχημένες ή επιπλέον retry attempts, με διάρκεια και bucket. Κρατάμε cache metrics χωριστά.
 - [x] Υπολογίζουμε total requests, success/failure counts, average response time, overall bucket και count/average ανά bucket.
 - [x] Υλοποιούμε `GET /api/v1/stats`.
-- [ ] Ελέγχουμε με tests concurrency, bucket boundaries, retries, failures και ότι τα cache hits δεν αυξάνουν το outbound count. *(Εκκρεμεί: τα tests είναι προσωρινά απενεργοποιημένα· έγινε smoke test.)*
+- [ ] Ελέγχουμε με tests concurrency, bucket boundaries, retries, failures και ότι τα cache hits δεν αυξάνουν το outbound count. *(Εκκρεμεί: βήμα 6, Γ· έγινε smoke test.)*
 
 **Παραδοτέο:** σωστά στατιστικά ακόμη και υπό παράλληλο φορτίο. Τα δεδομένα μηδενίζονται στο restart και είναι ξεχωριστά ανά instance.
 
 ## 6. Έλεγχος επέκτασης και endpoint tests
 
-- [ ] Προσθέτουμε τέταρτο fake provider σε test για να αποδείξουμε ότι εμφανίζεται αυτόματα σε aggregation, provider filter και stats χωρίς αλλαγή στον πυρήνα.
+- [x] Ενεργοποιούμε τα tests και τα προσαρμόζουμε στον τωρινό κώδικα, με φακέλους που ακολουθούν το `src`.
+- ~~Προσθέτουμε τέταρτο fake provider σε test~~ *(αφαιρέθηκε με απόφαση της 2026-12-06).*
 - [ ] Γράφουμε HTTP integration tests για response shape, έγκυρα/μη έγκυρα queries, `200` πλήρες/μερικό, `503` και OpenAPI.
 - [ ] Ελέγχουμε ότι τα unit/integration tests δεν εξαρτώνται από live APIs. Κάνουμε προαιρετικό, χωριστό smoke check των πραγματικών providers.
 
