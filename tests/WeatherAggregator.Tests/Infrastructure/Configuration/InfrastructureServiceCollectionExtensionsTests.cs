@@ -51,6 +51,8 @@ public sealed class InfrastructureServiceCollectionExtensionsTests
     [InlineData("Providers:Cache:FreshTtl", "2.00:00:00", "FreshTtl")]
     [InlineData("Providers:MetNorway:UserAgent", "", "UserAgent")]
     [InlineData("Statistics:FastBelow", "00:00:00.300", "FastBelow")]
+    [InlineData("Statistics:Anomalies:Window", "00:00:30", "Window")]
+    [InlineData("Statistics:Anomalies:Window", "00:05:05", "Window")]
     public void Api_does_not_start_with_invalid_settings(string key, string value, string expectedInMessage)
     {
         using var api = new TestApi().WithWebHostBuilder(b => b.UseSetting(key, value));

@@ -1,9 +1,10 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.Extensions.Options;
 
 namespace WeatherAggregator.Core.Configuration;
 
 /// <summary>
-/// Limits of the response time buckets, bound from <c>Statistics</c>.
+/// Limits of the response time buckets and anomaly detection, bound from <c>Statistics</c>.
 /// </summary>
 public sealed class StatisticsOptions
 {
@@ -20,4 +21,7 @@ public sealed class StatisticsOptions
     /// </summary>
     [Range(typeof(TimeSpan), "00:00:00.001", "00:01:00")]
     public TimeSpan SlowFrom { get; set; } = TimeSpan.FromMilliseconds(200);
+
+    [ValidateObjectMembers]
+    public AnomalyOptions Anomalies { get; set; } = new();
 }

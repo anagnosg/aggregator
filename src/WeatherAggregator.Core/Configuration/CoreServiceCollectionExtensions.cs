@@ -51,6 +51,9 @@ public static class CoreServiceCollectionExtensions
             .Validate(
                 o => o.FastBelow < o.SlowFrom,
                 "Statistics:FastBelow must be shorter than SlowFrom.")
+            .Validate(
+                o => o.Anomalies.Window.Ticks % ResponseTimeWindow.BucketSize.Ticks == 0,
+                "Statistics:Anomalies:Window must be a whole number of 10-second buckets.")
             .ValidateOnStart();
     }
 }
