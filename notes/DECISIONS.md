@@ -46,11 +46,11 @@
 
 ## 2026-12-05 — Fresh TTL cache από configuration
 
-**Κατάσταση:** Αποφασίστηκε· οι τιμές ανά provider και το `Expires` του MET Norway θα εξεταστούν αργότερα.
+**Κατάσταση:** Αποφασίστηκε. Στο βήμα 4 το κλειδί έγινε `Providers:Cache:FreshTtl` και ο MET Norway πήρε τη δική του λήξη από το `Expires` (βλ. «Βήμα 4: cache και stale δεδομένα»).
 
 Ξεκινάμε με ένα κοινό default fresh TTL για όλους τους providers, που διαβάζεται από configuration ώστε να διαφέρει ανά περιβάλλον: κανονική τιμή στο `appsettings.json` για production και πολύ μικρή στο `appsettings.Development.json`, ώστε στο develop να βλέπουμε γρήγορα νέες κλήσεις.
 
-Οι ρυθμίσεις των providers ζουν στην ενότητα `Providers` (όχι `Forecasts`, γιατί αφορούν τις πηγές): `Providers:CacheFreshTtl` (production 30 λεπτά, development 30 s, όριο 1 s–1 ημέρα) και `Providers:MetNorway:UserAgent` (υποχρεωτικό). Τα timeouts και τα retries είναι στο `Providers:Resilience` (βλ. «Βήμα 3: ανθεκτικότητα»)· το αρχικό `Providers:Timeout` αφαιρέθηκε. Ρυθμίσεις ανά provider θα μπαίνουν ως `Providers:<Provider>:...`. Οι τιμές ελέγχονται στην εκκίνηση (`ValidateOnStart`)· λάθος τιμή σταματά το API με μήνυμα που ονομάζει τη ρύθμιση. Το ελάχιστο 3 ωρών του MET και τα όρια του `limit` μένουν στον κώδικα, γιατί είναι κανόνας provider και μέρος του contract αντίστοιχα. Αργότερα: TTL ανά provider και, για το MET Norway, διάρκεια από το `Expires` της απάντησης. Ο τρέχων adapter του MET εφαρμόζει ελάχιστο 3 ωρών· ο κανόνας επιβεβαιώθηκε στο FAQ του MET (βλ. «Όροι χρήσης και όρια providers»).
+Οι ρυθμίσεις των providers ζουν στην ενότητα `Providers` (όχι `Forecasts`, γιατί αφορούν τις πηγές): `Providers:Cache:FreshTtl` (production 30 λεπτά, development 30 s, όριο 1 s–1 ημέρα· αρχικά `Providers:CacheFreshTtl`) και `Providers:MetNorway:UserAgent` (υποχρεωτικό). Τα timeouts και τα retries είναι στο `Providers:Resilience` (βλ. «Βήμα 3: ανθεκτικότητα»)· το αρχικό `Providers:Timeout` αφαιρέθηκε. Ρυθμίσεις ανά provider θα μπαίνουν ως `Providers:<Provider>:...`. Οι τιμές ελέγχονται στην εκκίνηση (`ValidateOnStart`)· λάθος τιμή σταματά το API με μήνυμα που ονομάζει τη ρύθμιση. Το ελάχιστο 3 ωρών του MET και τα όρια του `limit` μένουν στον κώδικα, γιατί είναι κανόνας provider και μέρος του contract αντίστοιχα. Ο adapter του MET δίνει δική του λήξη, max(`Expires`, κλήση + 3 ώρες), και το κοινό fresh TTL δεν τον αφορά, ούτε στο development· ο κανόνας των 3 ωρών επιβεβαιώθηκε στο FAQ του MET (βλ. «Όροι χρήσης και όρια providers»).
 
 ## 2026-12-05 — Καταστάσεις provider και HTTP status του `GET /api/v1/forecasts`
 
@@ -66,7 +66,7 @@
 | --- | --- |
 | `200 OK` | Τουλάχιστον ένας επιλεγμένος provider είναι `fresh` ή `stale`. Ένα έγκυρο χρονικό φίλτρο μπορεί να δώσει κενή λίστα. |
 | `400 Bad Request` | Μη έγκυρο query: συντεταγμένες εκτός ορίων, άγνωστος provider, άκυρο `sort`, `limit` εκτός 1..500, `from`/`to` χωρίς `Z` ή `from` > `to`. Σώμα `ProblemDetails`. |
-| `503 Service Unavailable` | Όλοι οι επιλεγμένοι providers είναι `unavailable`· το σώμα περιέχει τη λίστα `providers`. |
+| `503 Service Unavailable` | Όλοι οι επιλεγμένοι providers είναι `unavailable`· το σώμα είναι το κοινό error model με code `PROVIDERS_UNAVAILABLE` (βλ. «Validation και κοινό error model»). |
 
 Το response είναι `{ "providers": [...], "forecasts": [...] }`. **Δεν** υπάρχει πεδίο `partial`: η πληροφορία προκύπτει από τις καταστάσεις στη λίστα `providers`, και ένα παράγωγο boolean θα χρειαζόταν δικό του ορισμό (π.χ. αν το `stale` μετρά) και έλεγχο συνέπειας.
 
@@ -183,7 +183,7 @@
 | **Core** — χωρίς εξαρτήσεις από HTTP ή providers | |
 | `Models/` | Τα δεδομένα: `ForecastPoint`, `ForecastQuery`, `ForecastResult`, `ProviderResult`, enums `ProviderStatus` και `ForecastSort`. (Παλιότερα `Domain/`· μετονομάστηκε, και τα τρία records ήρθαν από το `Services/`.) |
 | `Abstractions/` | `IWeatherProvider`. |
-| `Services/` | Η λογική: `ForecastAggregator`· αργότερα cache και στατιστικά. |
+| `Services/` | Η λογική: `ForecastAggregator` και `ProviderForecastCache`· αργότερα στατιστικά. |
 | `Configuration/` | `AddCore`. |
 | **Infrastructure** — εξαρτάται από Core | |
 | `Providers/<Provider>/` | Adapter και typed μοντέλο απάντησης ανά provider. |
@@ -195,10 +195,10 @@
 - **Enums αντί για strings:** `ProviderStatus` και `ForecastSort`. Στο JSON βγαίνουν ως snake_case (`fresh`, `unavailable`)· στο query δέχονται `time_asc` χωρίς διάκριση πεζών-κεφαλαίων.
 - **Validation με model binding:** `[FromQuery] ForecastRequest` με `[Required]`/`[Range]` και `IValidatableObject` για `from` ≤ `to`. Το `400` είναι `ValidationProblemDetails` και αναφέρει όλα τα λάθη μαζί. *Αντικαταστάθηκε από FluentValidation και το κοινό error model (βλ. «Validation και κοινό error model»).*
 - **Typed μοντέλα απάντησης** για κάθε provider αντί για χειροκίνητο `JsonDocument`. Τα base URLs ορίζονται ως `BaseAddress` του HttpClient.
-- **Το cache του MET Norway αφαιρέθηκε προσωρινά** και επιστρέφει γενικευμένο στο βήμα 4. Μέχρι τότε κάθε αίτημα καλεί τον MET· αυτό δεν τηρεί τον κανόνα `Expires` των όρων του και είναι αποδεκτό μόνο για ανάπτυξη.
-- **`TimeProvider`:** μετά την αφαίρεση του cache δεν χρησιμοποιείται πουθενά η τρέχουσα ώρα· ο `TimeProvider` μπαίνει μαζί με το cache.
+- **Το cache του MET Norway αφαιρέθηκε προσωρινά** και επέστρεψε γενικευμένο στο βήμα 4.
+- **`TimeProvider`:** μετά την αφαίρεση του cache δεν χρησιμοποιούνταν πουθενά η τρέχουσα ώρα· ο `TimeProvider` επέστρεψε μαζί με το cache στο βήμα 4.
 - Η γραμμή `public partial class Program;` αφαιρέθηκε· στο .NET 10 το ASP.NET Core τη δημιουργεί αυτόματα.
-- Ο διαχωρισμός του `ForecastAggregator` (κλήσεις providers ξεχωριστά από φίλτρα/sort/limit) θα σχεδιαστεί αργότερα.
+- Ο διαχωρισμός του `ForecastAggregator` (κλήσεις providers ξεχωριστά από φίλτρα/sort/limit) έγινε στο βήμα 4 με το `ProviderForecastCache`.
 
 ## Προς απόφαση — Validation και κοινό error model
 
@@ -220,6 +220,29 @@
 - [x] **Λάθη μορφής από τους binders** (`latitude=abc`, `sort=price`, `from` χωρίς `Z`): μετατρέπονται στο ίδιο error model μέσω του `InvalidModelStateResponseFactory`, με ένα γενικό code `INVALID_FORMAT` ανά πεδίο. Ξεχωριστά codes ανά τύπο ίσως αργότερα.
 - [x] **HTTP status.** Το ορίζει το exception: `ValidationException` → `400`, `AppException(error, statusCode)` → το δικό του, οτιδήποτε άλλο → `500`. Το `503` το πετάει ο controller όταν όλοι οι providers είναι `unavailable`· το Core μένει χωρίς HTTP.
 - [x] **Υλοποίηση.** Φάκελος `Api/ErrorHandling/` (όχι `Errors/`, γιατί το namespace θα συγκρουόταν με την κλάση `Errors`): `Error`, `Errors`, `AppException`, `GlobalExceptionHandler`, `ModelStateErrors` (400 του binder), `StatusCodeErrors` (404, 405 και άλλα χωρίς body → `HTTP_ERROR`). `ErrorResponse` και `ErrorDetail` στο `Api/Dtos/`. Validator στο `Api/Validators/`.
+
+## 2026-12-05 — Βήμα 4: cache και stale δεδομένα
+
+**Κατάσταση:** Αποφασίστηκε και υλοποιήθηκε. Μένουν τα tests (όταν ενεργοποιηθούν).
+
+- [x] **Μέγιστη ηλικία stale:** `Providers:Cache:MaxStaleAge`, 6 ώρες (1 λεπτό–7 ημέρες, όχι μικρότερη από το `FreshTtl`)· μετά τα δεδομένα σβήνονται και η αποτυχία δίνει `unavailable`.
+- [x] **Ηλικία δεδομένων στο response:** νέο πεδίο `retrievedAtUtc` σε κάθε provider της λίστας `providers` (πότε ήρθαν τα δεδομένα)· `null` για `unavailable`. Σε `304` του MET γίνεται «τώρα», γιατί ο provider επιβεβαίωσε ότι τα δεδομένα ισχύουν.
+- [x] **Όριο cache:** `Providers:Cache:MaxEntries`, 1000 εγγραφές (10–100000). Δικό του `MemoryCache` με `SizeLimit`· κάθε εγγραφή μετρά 1.
+- [x] **Ρυθμίσεις:** ενότητα `Providers:Cache` (`FreshTtl`, `MaxStaleAge`, `MaxEntries`), δεμένη στο Core (`CacheOptions`, `AddCore(configuration)`)· το `Providers:CacheFreshTtl` αφαιρέθηκε.
+- [x] **Μοντέλα:** ο provider επιστρέφει `ProviderResponse` (σημεία, προαιρετικά `ExpiresAtUtc` και `LastModified`, ή «not modified»)· η cache κρατά `CachedForecast` και δίνει στον aggregator `ProviderForecast`, που αντικατέστησε το `ProviderFetch`.
+- [x] **Refresh μετά το fresh TTL:** σύγχρονο· το αίτημα περιμένει τη νέα κλήση (έως 8 s) και πέφτει σε stale μόνο αν αποτύχει.
+- [x] **Διαχωρισμός aggregator:** νέα υπηρεσία cache στο `Core/Services/`· ο aggregator κρατά συνδυασμό, φίλτρα, sort και limit.
+- [x] **MET Norway:** δικοί του κανόνες φρεσκάδας μέσα στον adapter: fresh έως max(`Expires`, κλήση + 3 ώρες), `If-Modified-Since`/`304`. Ισχύουν σε **όλα** τα περιβάλλοντα, γιατί είναι όροι χρήσης. Είναι και το τεστ της δομής: κανένα `if` για τον MET στο Core.
+- [x] **Πού ζει η πολιτική φρεσκάδας:** κοινός μηχανισμός cache στο Core (αποθήκευση, stale, όριο, συγχρονισμός)· ο provider δίνει προαιρετική υπόδειξη λήξης (`ExpiresAtUtc`) και `LastModified`. Χωρίς υπόδειξη ισχύει το κοινό fresh TTL.
+- [x] **Συγχρονισμός threads:** αμετάβλητες εγγραφές· `ConcurrentDictionary` με `Lazy<Task>` για μία outbound κλήση ανά κλειδί· η κοινή κλήση τρέχει με δικό της token και κάθε αίτημα περιμένει με το δικό του.
+- [x] **Κλειδί:** provider + συντεταγμένες στρογγυλεμένες σε 4 δεκαδικά (όσα δέχεται ο MET).
+- [x] **Ρολόι:** `TimeProvider` (singleton `TimeProvider.System`), για να ελέγχεται η λήξη στα tests με ελεγχόμενο ρολόι.
+- [x] **Logs:** το warning για αποτυχημένο provider μετακόμισε από τον aggregator στην cache, που ξέρει αν έγινε `stale` ή `unavailable`.
+- **Smoke test 2026-12-05** (development, `FreshTtl` 30 s):
+  - 1ο αίτημα ~0,66 s· το 2ο από cache σε ~3 ms, με ίδια `retrievedAtUtc`.
+  - 10 ταυτόχρονα αιτήματα για νέα τοποθεσία → 1 outbound κλήση ανά provider.
+  - Μετά από 30 s ανανεώθηκαν Open-Meteo και 7Timer· ο MET όχι (κανόνας 3 ωρών).
+  - Με τους providers ριγμένους μέσω proxy: Open-Meteo και 7Timer `stale` με τα παλιά `retrievedAtUtc`, MET `fresh`, `200`· νέα τοποθεσία `503`.
 
 ## 2026-12-05 — Βήμα 3: ανθεκτικότητα
 
@@ -275,4 +298,4 @@
 - [x] Ελάχιστα πεδία κοινού forecast model: provider, UTC χρόνος, θερμοκρασία °C και σχετική υγρασία %.
 - [x] Πολιτική για μη έγκυρες ή ελλείπουσες τιμές στο κοινό forecast model.
 - [x] Query parameters, φίλτρα, sort, όριο αποτελεσμάτων και τελικό JSON response.
-- [ ] Fresh TTL και ανώτατη ηλικία stale δεδομένων ανά provider, σύμφωνα με τους όρους του. Αρχικά ένα κοινό fresh TTL από configuration· μένουν οι τιμές ανά provider και το stale όριο.
+- [ ] Fresh TTL και ανώτατη ηλικία stale δεδομένων ανά provider, σύμφωνα με τους όρους του. Υπάρχουν κοινό fresh TTL και stale όριο από configuration, και δική του λήξη για τον MET· μένουν τυχόν τιμές ανά provider στο config.

@@ -6,7 +6,7 @@ using WeatherAggregator.Infrastructure.Configuration;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApi();
-builder.Services.AddCore();
+builder.Services.AddCore(builder.Configuration);
 builder.Services.AddWeatherProviders(builder.Configuration);
 
 var app = builder.Build();

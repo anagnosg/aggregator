@@ -30,7 +30,7 @@ Open the repository folder in VS Code and install the recommended C# extension. 
 | `sort` | `time_asc` (default), `time_desc`, `temperature_asc`, `temperature_desc`; case-insensitive. |
 | `limit` | 1..500; default 100. Applied after filtering and sorting. |
 
-The response is `{ "providers": [...], "forecasts": [...] }`. Each entry in `providers` has a `provider` key and a `status`: `fresh` (the provider responded) or `unavailable` (it failed). Returns `200` if at least one selected provider has data, `400` for an invalid query, or `503` if all selected providers fail (see [Errors](#errors)). A valid time filter can return `200` with an empty forecast list. Each forecast includes `provider`, `forecastAtUtc`, `temperatureC`, and `relativeHumidityPercent`. All timestamps in requests and responses are UTC ISO 8601 ending in `Z`, for example `2026-12-05T12:00:00Z`. Each provider returns its own natural range (Open-Meteo 7 days, MET Norway about 9 days, 7Timer 8 days) and interval; compare providers only at identical UTC timestamps. A point whose temperature or humidity is missing or not numeric is omitted; the provider's other points are still returned.
+The response is `{ "providers": [...], "forecasts": [...] }`. Each entry in `providers` has a `provider` key, a `status` and `retrievedAtUtc`, the time its data was fetched (`null` when `unavailable`). The status is `fresh` (new data, or cached data still within its fresh time), `stale` (the provider failed, so older cached data from the same provider is returned) or `unavailable` (it failed and nothing usable is cached). Returns `200` if at least one selected provider has data, `400` for an invalid query, or `503` if all selected providers fail (see [Errors](#errors)). A valid time filter can return `200` with an empty forecast list. Each forecast includes `provider`, `forecastAtUtc`, `temperatureC`, and `relativeHumidityPercent`. All timestamps in requests and responses are UTC ISO 8601 ending in `Z`, for example `2026-12-05T12:00:00Z`. Each provider returns its own natural range (Open-Meteo 7 days, MET Norway about 9 days, 7Timer 8 days) and interval; compare providers only at identical UTC timestamps. A point whose temperature or humidity is missing or not numeric is omitted; the provider's other points are still returned.
 
 ## Errors
 
@@ -67,14 +67,26 @@ Providers are called in parallel, and a failing provider never stops the others:
 - **Timeouts:** 3 seconds per attempt and 8 seconds for the whole call, retries included. Because providers run in parallel, a request takes at most about 8 seconds.
 - **Circuit breaker** per provider: when at least half of at least 5 calls fail within 30 seconds, the provider is reported `unavailable` at once for 15 seconds.
 
-Retries and circuit breaker events are logged with the provider, attempt number and reason. Caching (including MET Norway's `Expires` and `If-Modified-Since` rules), stale fallback and request statistics are planned and not implemented yet; until the cache is in place every request calls the providers.
+Retries and circuit breaker events are logged with the provider, attempt number and reason. Request statistics are planned and not implemented yet.
+
+## Cache
+
+Each provider's response is cached in memory per provider and location (coordinates rounded to 4 decimals):
+
+- **Fresh:** cached data is returned without calling the provider until it stops being fresh: after `Providers:Cache:FreshTtl`, or at the expiry the provider gives itself.
+- **Refresh:** after that, the next request calls the provider and waits for it.
+- **Stale fallback:** if that call fails, the older data is returned as `stale`, up to `Providers:Cache:MaxStaleAge` after it was fetched. After that the data is dropped and a failure gives `unavailable`.
+- **One call per key:** concurrent requests for the same provider and location share a single outbound call.
+- **Size:** at most `Providers:Cache:MaxEntries` entries; the cache is per instance and empties on restart.
+
+MET Norway sets its own expiry, in every environment, as its terms require: the later of its `Expires` header and 3 hours after the call. After that the adapter sends `If-Modified-Since`; on `304 Not Modified` the cached data is kept and counts as fetched again.
 
 ## Project structure
 
 | Project | Contents | Depends on |
 | --- | --- | --- |
 | `WeatherAggregator.Api` | Controllers, DTOs exchanged with clients, FluentValidation validators, error handling, model binding, JSON settings, `Program.cs` | Core, Infrastructure |
-| `WeatherAggregator.Core` | Models (`ForecastPoint`, query and result records, enums), `IWeatherProvider`, `ForecastAggregator` | — |
+| `WeatherAggregator.Core` | Models (`ForecastPoint`, query and result records, enums), `IWeatherProvider`, `ForecastAggregator`, `ProviderForecastCache` | — |
 | `WeatherAggregator.Infrastructure` | Provider adapters with typed response models, HTTP clients, provider options | Core |
 
 To add a provider, implement `IWeatherProvider` in `Infrastructure/Providers/<Name>/` and add one `AddProvider<T>` line in `InfrastructureServiceCollectionExtensions`. The aggregator, the provider filter and the responses pick it up without other changes.
@@ -93,15 +105,17 @@ Provider settings live in the `Providers` section of `appsettings.json`. `appset
 | `Providers:Resilience:CircuitBreaker:MinimumThroughput` | `5` | inherited | 2 to 1000; calls needed before the circuit can open. |
 | `Providers:Resilience:CircuitBreaker:SamplingDuration` | `00:00:30` | inherited | 1 second to 10 minutes; at least twice `AttemptTimeout`. |
 | `Providers:Resilience:CircuitBreaker:BreakDuration` | `00:00:15` | inherited | 1 second to 10 minutes; how long an open circuit fails calls at once. |
-| `Providers:CacheFreshTtl` | `00:30:00` | `00:00:30` | 1 second to 1 day; how long a cached provider response counts as fresh (used by the provider cache). |
+| `Providers:Cache:FreshTtl` | `00:30:00` | `00:00:30` | 1 second to 1 day; how long cached data counts as fresh when the provider gives no expiry. |
+| `Providers:Cache:MaxStaleAge` | `06:00:00` | inherited | 1 minute to 7 days, not shorter than `FreshTtl`; how long after it was fetched data can still be returned as `stale`. |
+| `Providers:Cache:MaxEntries` | `1000` | inherited | 10 to 100000; one entry per provider and location. |
 | `Providers:MetNorway:UserAgent` | project identifier | inherited | Required; MET Norway returns `403` without an identifying User-Agent. |
 
-Settings are validated at startup: an invalid value stops the API with a message naming the setting. Override any value with an environment variable that uses `__` as the separator, for example `Providers__CacheFreshTtl=00:05:00`. None of the current providers needs an API key. Any future key or other secret belongs in user secrets or environment variables, never in the repository.
+Settings are validated at startup: an invalid value stops the API with a message naming the setting. Override any value with an environment variable that uses `__` as the separator, for example `Providers__Cache__FreshTtl=00:05:00`. None of the current providers needs an API key. Any future key or other secret belongs in user secrets or environment variables, never in the repository.
 
 ## Provider access
 
 - [Open-Meteo](https://open-meteo.com/en/terms): free endpoint is for non-commercial use and requires attribution.
-- [MET Norway](https://api.met.no/doc/TermsOfService): the developer must read and accept its terms before using the live integration. Set `Providers:MetNorway:UserAgent` to a genuine project identifier/contact. Its terms require respecting `Expires` and using `If-Modified-Since`; this returns with the provider cache.
+- [MET Norway](https://api.met.no/doc/TermsOfService): the developer must read and accept its terms before using the live integration. Set `Providers:MetNorway:UserAgent` to a genuine project identifier/contact. Its terms require respecting `Expires` and using `If-Modified-Since`; the adapter does both (see [Cache](#cache)).
 - [7Timer](https://www.7timer.info/doc.php): non-commercial use only; the provider asks developers to notify it. The adapter parses `rh2m` percentages such as `70%`.
 
 Tests use fake providers and HTTP handlers; they do not call the live services.

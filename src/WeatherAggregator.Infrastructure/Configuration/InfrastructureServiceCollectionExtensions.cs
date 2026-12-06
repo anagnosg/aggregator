@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 using Polly;
@@ -22,6 +23,9 @@ public static class InfrastructureServiceCollectionExtensions
     public static IServiceCollection AddWeatherProviders(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddProvidersOptions(configuration);
+
+        // MET Norway reads the clock; registered here too so the providers resolve without AddCore.
+        services.TryAddSingleton(TimeProvider.System);
 
         services.AddProvider<OpenMeteoProvider>(OpenMeteoProvider.BaseAddress);
 

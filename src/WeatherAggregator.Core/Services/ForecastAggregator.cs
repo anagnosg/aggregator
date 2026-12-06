@@ -1,13 +1,12 @@
-using Microsoft.Extensions.Logging;
 using WeatherAggregator.Core.Abstractions;
 using WeatherAggregator.Core.Models;
 
 namespace WeatherAggregator.Core.Services;
 
 /// <summary>
-/// Calls the selected providers in parallel and combines their points into one filtered, sorted list.
+/// Gets the selected providers' forecasts in parallel through the cache and combines them into one filtered, sorted list.
 /// </summary>
-public sealed class ForecastAggregator(IEnumerable<IWeatherProvider> providers, ILogger<ForecastAggregator> logger)
+public sealed class ForecastAggregator(IEnumerable<IWeatherProvider> providers, ProviderForecastCache cache)
 {
     private readonly IReadOnlyList<IWeatherProvider> _providers = providers.ToList();
 
@@ -19,7 +18,7 @@ public sealed class ForecastAggregator(IEnumerable<IWeatherProvider> providers, 
     public bool HasProvider(string key) => _providers.Any(p => Matches(p, key));
 
     /// <summary>
-    /// Calls the selected providers in parallel, then filters, sorts and limits the points.
+    /// Gets the selected providers' forecasts in parallel, then filters, sorts and limits the points.
     /// </summary>
     public async Task<ForecastResult> GetForecastsAsync(ForecastQuery query, CancellationToken cancellationToken)
     {
@@ -27,32 +26,16 @@ public sealed class ForecastAggregator(IEnumerable<IWeatherProvider> providers, 
             ? _providers
             : _providers.Where(p => Matches(p, query.Provider)).ToList();
 
-        var fetched = await Task.WhenAll(selected.Select(p => FetchAsync(p, query, cancellationToken)));
+        var forecasts = await Task.WhenAll(
+            selected.Select(p => cache.GetAsync(p, query.Latitude, query.Longitude, cancellationToken)));
 
-        var points = fetched.SelectMany(f => f.Points);
+        var points = forecasts.SelectMany(f => f.Points);
         points = Filter(points, query);
         points = Sort(points, query.Sort);
 
         return new ForecastResult(
-            fetched.Select(f => f.Result).ToList(),
+            forecasts.Select(f => f.ToResult()).ToList(),
             points.Take(query.Limit).ToList());
-    }
-
-    /// <summary>
-    /// Calls one provider; a failure is logged and reported as unavailable.
-    /// </summary>
-    private async Task<ProviderFetch> FetchAsync(IWeatherProvider provider, ForecastQuery query, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var points = await provider.GetForecastAsync(query.Latitude, query.Longitude, cancellationToken);
-            return new ProviderFetch(new ProviderResult(provider.Key, ProviderStatus.Fresh), points);
-        }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "Forecast provider {Provider} is unavailable", provider.Key);
-            return new ProviderFetch(new ProviderResult(provider.Key, ProviderStatus.Unavailable), []);
-        }
     }
 
     /// <summary>
@@ -84,9 +67,4 @@ public sealed class ForecastAggregator(IEnumerable<IWeatherProvider> providers, 
     /// </summary>
     private static bool Matches(IWeatherProvider provider, string key) =>
         provider.Key.Equals(key, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// Status and points from one provider call.
-    /// </summary>
-    private sealed record ProviderFetch(ProviderResult Result, IReadOnlyList<ForecastPoint> Points);
 }

@@ -15,5 +15,12 @@ public interface IWeatherProvider
     /// <summary>
     /// The provider's whole forecast for the coordinates; throws on failure.
     /// </summary>
-    Task<IReadOnlyList<ForecastPoint>> GetForecastAsync(double latitude, double longitude, CancellationToken cancellationToken);
+    /// <param name="lastModified">
+    /// <c>Last-Modified</c> of the cached data, if any; a provider that supports it may answer "not modified".
+    /// </param>
+    Task<ProviderResponse> GetForecastAsync(
+        double latitude,
+        double longitude,
+        DateTimeOffset? lastModified,
+        CancellationToken cancellationToken);
 }

@@ -16,9 +16,13 @@ public sealed class OpenMeteoProvider(HttpClient client) : IWeatherProvider
     public string Key => "open-meteo";
 
     /// <summary>
-    /// Fetches hourly temperature and humidity in UTC.
+    /// Fetches hourly temperature and humidity in UTC; no caching headers, so the common fresh TTL applies.
     /// </summary>
-    public async Task<IReadOnlyList<ForecastPoint>> GetForecastAsync(double latitude, double longitude, CancellationToken cancellationToken)
+    public async Task<ProviderResponse> GetForecastAsync(
+        double latitude,
+        double longitude,
+        DateTimeOffset? lastModified,
+        CancellationToken cancellationToken)
     {
         var uri = $"v1/forecast?latitude={Coordinates.Format(latitude)}&longitude={Coordinates.Format(longitude)}"
             + "&hourly=temperature_2m,relative_humidity_2m&temperature_unit=celsius&timezone=UTC";
@@ -27,7 +31,7 @@ public sealed class OpenMeteoProvider(HttpClient client) : IWeatherProvider
         response.EnsureSuccessStatusCode();
         var forecast = await ProviderJson.ReadAsync<OpenMeteoResponse>(response, cancellationToken);
 
-        return ToPoints(forecast.Hourly);
+        return new ProviderResponse(ToPoints(forecast.Hourly));
     }
 
     /// <summary>

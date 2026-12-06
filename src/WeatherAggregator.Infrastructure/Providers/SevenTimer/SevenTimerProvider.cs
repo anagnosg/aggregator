@@ -18,9 +18,13 @@ public sealed class SevenTimerProvider(HttpClient client) : IWeatherProvider
     public string Key => "7timer";
 
     /// <summary>
-    /// Fetches the CIVIL product and maps its points.
+    /// Fetches the CIVIL product and maps its points; no caching headers, so the common fresh TTL applies.
     /// </summary>
-    public async Task<IReadOnlyList<ForecastPoint>> GetForecastAsync(double latitude, double longitude, CancellationToken cancellationToken)
+    public async Task<ProviderResponse> GetForecastAsync(
+        double latitude,
+        double longitude,
+        DateTimeOffset? lastModified,
+        CancellationToken cancellationToken)
     {
         var uri = $"bin/api.pl?lon={Coordinates.Format(longitude)}&lat={Coordinates.Format(latitude)}&product={CivilProduct}&output=json";
 
@@ -33,7 +37,7 @@ public sealed class SevenTimerProvider(HttpClient client) : IWeatherProvider
             throw new JsonException($"Unexpected 7Timer product '{forecast.Product}'.");
         }
 
-        return ToPoints(forecast);
+        return new ProviderResponse(ToPoints(forecast));
     }
 
     /// <summary>
