@@ -246,7 +246,7 @@
 
 ## 2026-12-06 — Βήμα 6: tests
 
-**Κατάσταση:** Τα tests ενεργοποιήθηκαν (Α)· ακολουθούν τα endpoint tests (Β) και οι εκκρεμότητες των βημάτων 3–5 (Γ).
+**Κατάσταση:** Έγιναν το Α (επαναφορά) και το Β (endpoint tests)· ακολουθούν το Γ (εκκρεμότητες των βημάτων 3–5) και το Δ (acceptance tests).
 
 - [x] **Σειρά:** Α (επαναφορά των υπαρχόντων tests) → Β (endpoint tests) → Γ (cache, stats, resilience)· ένα commit για κάθε κομμάτι.
 - [x] **Χωρίς τέταρτο provider:** το item αφαιρείται από το βήμα 6.
@@ -255,7 +255,18 @@
 - [x] **Ψεύτικα HTTP:** `TestDoubles/StubHttpHandler`, κοινό για τα tests των providers.
 - [x] **Ελεγχόμενο ρολόι:** `Microsoft.Extensions.TimeProvider.Testing` (`FakeTimeProvider`), όταν χρειαστεί στο Γ.
 - [x] **XML summaries** σε test classes, helpers και test methods.
-- [ ] **Live έλεγχος των providers:** προς απόφαση.
+- [x] **Acceptance tests (Δ, τελευταίο κομμάτι του βήματος 6):** ξεχωριστό project `tests/WeatherAggregator.AcceptanceTests`, μέσα στο solution, με πραγματικές κλήσεις:
+  - ένα test ανά provider (ο adapter στο πραγματικό API· πιάνει αλλαγή μορφής)·
+  - end-to-end: όλο το API με τους πραγματικούς providers, `/api/v1/forecasts` και `/api/v1/stats`.
+  - Γίνονται skip χωρίς `RUN_ACCEPTANCE_TESTS=1`, ώστε το `dotnet test` του solution να μη βγαίνει στο δίκτυο.
+- [x] **`500 INTERNAL_ERROR`:** χωρίς test· θα χρειαζόταν τεχνητό σφάλμα.
+- [x] **OpenAPI:** μικρό test ότι το έγγραφο περιέχει τα δύο endpoints και τις απαντήσεις `200`, `400`, `503` του forecasts.
+- [x] **`TestApi` χωρίς providers** κρατά τους πραγματικούς, με το δίκτυο πάντα μπλοκαρισμένο.
+- **Β, 2026-12-06:** 68 tests περνούν.
+  - Ακριβές error code για κάθε άκυρο query, και `VALIDATION_FAILED` με λίστα για πολλά λάθη.
+  - Μερικό `200`, φίλτρο `provider`, `404`/`405` με το κοινό error model.
+  - Stats: μηδενικά πριν από κλήσεις· η επαναλαμβανόμενη κλήση είναι cache hit και όχι outbound.
+  - `ProgramTests`: με τους πραγματικούς providers και μπλοκαρισμένο δίκτυο, κάθε provider κάνει 1 αποτυχημένη προσπάθεια και το API δίνει `503`. Το μπλοκάρισμα λειτουργεί και για τον MET, που έχει δικό του primary handler.
 - **Α, 2026-12-06:** 59 tests περνούν. Το test του παλιού `Providers:Timeout` αντικαταστάθηκε από έλεγχο ότι το `HttpClient.Timeout` είναι άπειρο και τα timeouts του pipeline έρχονται από το config.
 
 ## 2026-12-06 — Βήμα 5: στατιστικά αιτημάτων

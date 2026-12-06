@@ -9,7 +9,7 @@ using WeatherAggregator.Core.Abstractions;
 namespace WeatherAggregator.Tests.TestDoubles;
 
 /// <summary>
-/// The real API in memory, with in-memory providers in place of the live ones and no access to the network.
+/// The real API in memory with no access to the network; given providers replace the real ones.
 /// </summary>
 public class TestApi(params IWeatherProvider[] providers) : WebApplicationFactory<Program>
 {
@@ -24,10 +24,15 @@ public class TestApi(params IWeatherProvider[] providers) : WebApplicationFactor
         });
 
     /// <summary>
-    /// Removes the live providers and adds the test ones.
+    /// Removes the real providers and adds the test ones; without test providers the real ones stay.
     /// </summary>
     private void ReplaceProviders(IServiceCollection services)
     {
+        if (providers.Length == 0)
+        {
+            return;
+        }
+
         services.RemoveAll<IWeatherProvider>();
 
         foreach (var provider in providers)

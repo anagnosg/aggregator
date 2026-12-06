@@ -1,7 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using WeatherAggregator.Api.Dtos;
 using WeatherAggregator.Core.Models;
 using WeatherAggregator.Tests.TestDoubles;
@@ -9,22 +7,17 @@ using WeatherAggregator.Tests.TestDoubles;
 namespace WeatherAggregator.Tests.Api.Controllers;
 
 /// <summary>
-/// <c>GET /api/v1/forecasts</c> through the real API, with an in-memory provider.
+/// <c>GET /api/v1/forecasts</c> through the real API, with in-memory providers.
 /// </summary>
 public sealed class ForecastsControllerTests(ForecastsControllerTests.StubApi api)
     : IClassFixture<ForecastsControllerTests.StubApi>
 {
     private static readonly DateTimeOffset Time = new(2026, 12, 6, 12, 0, 0, TimeSpan.Zero);
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
-    };
-
     /// <summary>
     /// The test API with one provider, <c>stub</c>, that returns one point.
     /// </summary>
-    public sealed class StubApi() : TestApi(new StubProvider("stub", new ForecastPoint("stub", Time, 21, 60)));
+    public sealed class StubApi() : TestApi(new StubProvider("stub", Point("stub")));
 
     /// <summary>
     /// A successful response lists the provider and its points, with times ending in <c>Z</c>.
@@ -37,7 +30,7 @@ public sealed class ForecastsControllerTests(ForecastsControllerTests.StubApi ap
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("\"forecastAtUtc\":\"2026-12-06T12:00:00Z\"", await response.Content.ReadAsStringAsync());
 
-        var body = await response.Content.ReadFromJsonAsync<ForecastResponse>(Json);
+        var body = await response.Content.ReadFromJsonAsync<ForecastResponse>(TestJson.Options);
         Assert.NotNull(body);
 
         var provider = Assert.Single(body.Providers);
@@ -74,39 +67,87 @@ public sealed class ForecastsControllerTests(ForecastsControllerTests.StubApi ap
     }
 
     /// <summary>
-    /// Invalid queries return 400 with the common error model.
+    /// Each invalid query returns 400 with its own error code, a message and a developer message.
     /// </summary>
     [Theory]
-    [InlineData("longitude=2")]
-    [InlineData("latitude=1")]
-    [InlineData("latitude=-90.0001&longitude=0")]
-    [InlineData("latitude=90.0001&longitude=0")]
-    [InlineData("latitude=0&longitude=-180.0001")]
-    [InlineData("latitude=0&longitude=180.0001")]
-    [InlineData("latitude=abc&longitude=0")]
-    [InlineData("latitude=NaN&longitude=0")]
-    [InlineData("latitude=Infinity&longitude=0")]
-    [InlineData("latitude=1&longitude=2&provider=unknown")]
-    [InlineData("latitude=1&longitude=2&sort=price")]
-    [InlineData("latitude=1&longitude=2&limit=0")]
-    [InlineData("latitude=1&longitude=2&limit=501")]
-    [InlineData("latitude=1&longitude=2&limit=abc")]
-    [InlineData("latitude=1&longitude=2&limit=")]
-    [InlineData("latitude=1&longitude=2&from=")]
-    [InlineData("latitude=1&longitude=2&from=2026-12-06T12:00:00")]
-    [InlineData("latitude=1&longitude=2&from=2026-12-06T12:00:00%2B02:00")]
-    [InlineData("latitude=1&longitude=2&from=yesterdayZ")]
-    [InlineData("latitude=1&longitude=2&to=2026-12-06T12:00:00")]
-    [InlineData("latitude=1&longitude=2&from=2026-12-06T13:00:00Z&to=2026-12-06T12:00:00Z")]
-    public async Task Rejects_invalid_queries_with_the_error_model(string query)
+    [InlineData("longitude=2", "LATITUDE_REQUIRED")]
+    [InlineData("latitude=1", "LONGITUDE_REQUIRED")]
+    [InlineData("latitude=-90.0001&longitude=0", "LATITUDE_OUT_OF_RANGE")]
+    [InlineData("latitude=90.0001&longitude=0", "LATITUDE_OUT_OF_RANGE")]
+    [InlineData("latitude=NaN&longitude=0", "LATITUDE_OUT_OF_RANGE")]
+    [InlineData("latitude=Infinity&longitude=0", "LATITUDE_OUT_OF_RANGE")]
+    [InlineData("latitude=0&longitude=-180.0001", "LONGITUDE_OUT_OF_RANGE")]
+    [InlineData("latitude=0&longitude=180.0001", "LONGITUDE_OUT_OF_RANGE")]
+    [InlineData("latitude=1&longitude=2&provider=unknown", "PROVIDER_UNKNOWN")]
+    [InlineData("latitude=1&longitude=2&limit=0", "LIMIT_OUT_OF_RANGE")]
+    [InlineData("latitude=1&longitude=2&limit=501", "LIMIT_OUT_OF_RANGE")]
+    [InlineData("latitude=1&longitude=2&from=2026-12-06T13:00:00Z&to=2026-12-06T12:00:00Z", "TIME_RANGE_INVALID")]
+    [InlineData("latitude=abc&longitude=0", "INVALID_FORMAT")]
+    [InlineData("latitude=1&longitude=2&sort=price", "INVALID_FORMAT")]
+    [InlineData("latitude=1&longitude=2&limit=abc", "INVALID_FORMAT")]
+    [InlineData("latitude=1&longitude=2&limit=", "INVALID_FORMAT")]
+    [InlineData("latitude=1&longitude=2&from=", "INVALID_FORMAT")]
+    [InlineData("latitude=1&longitude=2&from=2026-12-06T12:00:00", "INVALID_FORMAT")]
+    [InlineData("latitude=1&longitude=2&from=2026-12-06T12:00:00%2B02:00", "INVALID_FORMAT")]
+    [InlineData("latitude=1&longitude=2&from=yesterdayZ", "INVALID_FORMAT")]
+    [InlineData("latitude=1&longitude=2&to=2026-12-06T12:00:00", "INVALID_FORMAT")]
+    public async Task Rejects_each_invalid_query_with_its_error_code(string query, string expectedCode)
     {
-        var response = await api.CreateClient().GetAsync($"/api/v1/forecasts?{query}");
+        var body = await GetError(api, $"/api/v1/forecasts?{query}", HttpStatusCode.BadRequest);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(expectedCode, body.Code);
+        Assert.False(string.IsNullOrWhiteSpace(body.Message));
+        Assert.False(string.IsNullOrWhiteSpace(body.DevMessage));
+    }
 
-        var body = await response.Content.ReadFromJsonAsync<ErrorResponse>(Json);
-        Assert.NotNull(body);
-        Assert.False(string.IsNullOrWhiteSpace(body.Code));
+    /// <summary>
+    /// Several invalid parameters are listed together under <c>VALIDATION_FAILED</c>.
+    /// </summary>
+    [Fact]
+    public async Task Lists_several_invalid_parameters_under_validation_failed()
+    {
+        var body = await GetError(api, "/api/v1/forecasts?latitude=91&longitude=181", HttpStatusCode.BadRequest);
+
+        Assert.Equal("VALIDATION_FAILED", body.Code);
+        Assert.NotNull(body.Errors);
+        Assert.Equal(
+            ["LATITUDE_OUT_OF_RANGE", "LONGITUDE_OUT_OF_RANGE"],
+            body.Errors.Select(e => e.Code).Order());
+    }
+
+    /// <summary>
+    /// When one provider fails and another works, the response is 200 with both statuses.
+    /// </summary>
+    [Fact]
+    public async Task Returns_200_with_partial_results_when_one_provider_fails()
+    {
+        await using var partialApi = new TestApi(new StubProvider("a", Point("a")), StubProvider.Failing("b"));
+
+        var body = await GetForecasts(partialApi, "/api/v1/forecasts?latitude=1&longitude=2");
+
+        Assert.Equal(ProviderStatus.Fresh, body.Providers.Single(p => p.Provider == "a").Status);
+
+        var failed = body.Providers.Single(p => p.Provider == "b");
+        Assert.Equal(ProviderStatus.Unavailable, failed.Status);
+        Assert.Null(failed.RetrievedAtUtc);
+
+        Assert.Equal("a", Assert.Single(body.Forecasts).Provider);
+    }
+
+    /// <summary>
+    /// The provider filter returns only the selected provider and its points.
+    /// </summary>
+    [Fact]
+    public async Task Provider_filter_returns_only_the_selected_provider()
+    {
+        await using var twoProviders = new TestApi(
+            new StubProvider("a", Point("a")),
+            new StubProvider("b", Point("b")));
+
+        var body = await GetForecasts(twoProviders, "/api/v1/forecasts?latitude=1&longitude=2&provider=b");
+
+        Assert.Equal("b", Assert.Single(body.Providers).Provider);
+        Assert.Equal("b", Assert.Single(body.Forecasts).Provider);
     }
 
     /// <summary>
@@ -117,12 +158,42 @@ public sealed class ForecastsControllerTests(ForecastsControllerTests.StubApi ap
     {
         await using var failingApi = new TestApi(StubProvider.Failing("a"), StubProvider.Failing("b"));
 
-        var response = await failingApi.CreateClient().GetAsync("/api/v1/forecasts?latitude=1&longitude=2");
+        var body = await GetError(
+            failingApi,
+            "/api/v1/forecasts?latitude=1&longitude=2",
+            HttpStatusCode.ServiceUnavailable);
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-
-        var body = await response.Content.ReadFromJsonAsync<ErrorResponse>(Json);
-        Assert.NotNull(body);
         Assert.Equal("PROVIDERS_UNAVAILABLE", body.Code);
+    }
+
+    /// <summary>
+    /// One point of the provider at <see cref="Time"/>: 21 °C and 60 %.
+    /// </summary>
+    private static ForecastPoint Point(string provider) => new(provider, Time, 21, 60);
+
+    /// <summary>
+    /// Calls the forecasts endpoint, expects 200 and reads the body.
+    /// </summary>
+    private static async Task<ForecastResponse> GetForecasts(TestApi testApi, string url)
+    {
+        var response = await testApi.CreateClient().GetAsync(url);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var body = await response.Content.ReadFromJsonAsync<ForecastResponse>(TestJson.Options);
+        Assert.NotNull(body);
+        return body;
+    }
+
+    /// <summary>
+    /// Calls the URL, expects the status and reads the error model.
+    /// </summary>
+    private static async Task<ErrorResponse> GetError(TestApi testApi, string url, HttpStatusCode expectedStatus)
+    {
+        var response = await testApi.CreateClient().GetAsync(url);
+        Assert.Equal(expectedStatus, response.StatusCode);
+
+        var body = await response.Content.ReadFromJsonAsync<ErrorResponse>(TestJson.Options);
+        Assert.NotNull(body);
+        return body;
     }
 }

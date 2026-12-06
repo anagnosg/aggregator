@@ -79,8 +79,10 @@
 
 - [x] Ενεργοποιούμε τα tests και τα προσαρμόζουμε στον τωρινό κώδικα, με φακέλους που ακολουθούν το `src`.
 - ~~Προσθέτουμε τέταρτο fake provider σε test~~ *(αφαιρέθηκε με απόφαση της 2026-12-06).*
-- [ ] Γράφουμε HTTP integration tests για response shape, έγκυρα/μη έγκυρα queries, `200` πλήρες/μερικό, `503` και OpenAPI.
-- [ ] Ελέγχουμε ότι τα unit/integration tests δεν εξαρτώνται από live APIs. Κάνουμε προαιρετικό, χωριστό smoke check των πραγματικών providers.
+- [x] Γράφουμε HTTP integration tests για response shape, έγκυρα/μη έγκυρα queries, `200` πλήρες/μερικό, `503` και OpenAPI.
+- [x] Ελέγχουμε ότι τα unit/integration tests δεν εξαρτώνται από live APIs.
+- [ ] Κάνουμε χωριστό έλεγχο των πραγματικών providers: project `WeatherAggregator.AcceptanceTests`, με skip χωρίς `RUN_ACCEPTANCE_TESTS=1`.
+- [ ] Tests για τις εκκρεμότητες των βημάτων 3–5 (cache, stats, resilience).
 
 **Παραδοτέο:** επαληθευμένη συμπεριφορά από το HTTP boundary έως τους adapters.
 
