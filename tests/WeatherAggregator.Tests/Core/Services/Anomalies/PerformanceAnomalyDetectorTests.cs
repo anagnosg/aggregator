@@ -1,9 +1,9 @@
 using Microsoft.Extensions.Options;
 using WeatherAggregator.Core.Configuration;
-using WeatherAggregator.Core.Models;
-using WeatherAggregator.Core.Services;
+using WeatherAggregator.Core.Models.Anomalies;
+using WeatherAggregator.Core.Services.Anomalies;
 
-namespace WeatherAggregator.Tests.Core.Services;
+namespace WeatherAggregator.Tests.Core.Services.Anomalies;
 
 /// <summary>
 /// When a provider counts as anomalous: threshold, minimum attempts and missing baseline.

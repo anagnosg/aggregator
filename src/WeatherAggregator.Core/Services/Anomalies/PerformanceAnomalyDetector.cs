@@ -1,8 +1,9 @@
 using Microsoft.Extensions.Options;
 using WeatherAggregator.Core.Configuration;
-using WeatherAggregator.Core.Models;
+using WeatherAggregator.Core.Configuration.Anomalies;
+using WeatherAggregator.Core.Models.Anomalies;
 
-namespace WeatherAggregator.Core.Services;
+namespace WeatherAggregator.Core.Services.Anomalies;
 
 /// <summary>
 /// Finds the providers whose recent average response time exceeds their usual one by more than the threshold.

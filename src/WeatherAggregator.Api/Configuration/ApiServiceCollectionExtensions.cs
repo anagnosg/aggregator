@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using WeatherAggregator.Api.Authentication;
-using WeatherAggregator.Api.BackgroundServices;
+using WeatherAggregator.Api.BackgroundServices.Anomalies;
 using WeatherAggregator.Api.ErrorHandling;
 using WeatherAggregator.Api.ModelBinding;
 using WeatherAggregator.Api.Validators;

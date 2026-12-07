@@ -1,4 +1,4 @@
-namespace WeatherAggregator.Core.Services;
+namespace WeatherAggregator.Core.Services.Anomalies;
 
 /// <summary>
 /// The attempts of a recent period, kept one by one; not thread-safe, the caller locks.

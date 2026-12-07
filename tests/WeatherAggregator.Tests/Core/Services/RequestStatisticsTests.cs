@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using WeatherAggregator.Core.Configuration;
 using WeatherAggregator.Core.Models;
+using WeatherAggregator.Core.Models.Anomalies;
 using WeatherAggregator.Core.Services;
 
 namespace WeatherAggregator.Tests.Core.Services;

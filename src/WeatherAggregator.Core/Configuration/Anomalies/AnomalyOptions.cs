@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace WeatherAggregator.Core.Configuration;
+namespace WeatherAggregator.Core.Configuration.Anomalies;
 
 /// <summary>
 /// Detection of performance anomalies, bound from <c>Statistics:Anomalies</c>.

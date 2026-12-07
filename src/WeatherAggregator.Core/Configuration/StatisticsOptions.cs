@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
+using WeatherAggregator.Core.Configuration.Anomalies;
 
 namespace WeatherAggregator.Core.Configuration;
 

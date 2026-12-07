@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Options;
 using WeatherAggregator.Core.Configuration;
-using WeatherAggregator.Core.Models;
+using WeatherAggregator.Core.Configuration.Anomalies;
+using WeatherAggregator.Core.Models.Anomalies;
 using WeatherAggregator.Core.Services;
+using WeatherAggregator.Core.Services.Anomalies;
 
-namespace WeatherAggregator.Api.BackgroundServices;
+namespace WeatherAggregator.Api.BackgroundServices.Anomalies;
 
 /// <summary>
 /// Checks the request statistics periodically and logs when a provider's anomaly starts and when it ends.

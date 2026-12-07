@@ -1,6 +1,6 @@
-using WeatherAggregator.Core.Services;
+using WeatherAggregator.Core.Services.Anomalies;
 
-namespace WeatherAggregator.Tests.Core.Services;
+namespace WeatherAggregator.Tests.Core.Services.Anomalies;
 
 /// <summary>
 /// The attempts of the recent window: what enters it and what leaves it.

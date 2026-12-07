@@ -2,11 +2,12 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
-using WeatherAggregator.Api.BackgroundServices;
+using WeatherAggregator.Api.BackgroundServices.Anomalies;
 using WeatherAggregator.Core.Configuration;
 using WeatherAggregator.Core.Services;
+using WeatherAggregator.Core.Services.Anomalies;
 
-namespace WeatherAggregator.Tests.Api.BackgroundServices;
+namespace WeatherAggregator.Tests.Api.BackgroundServices.Anomalies;
 
 /// <summary>
 /// The periodic anomaly check with a controlled clock: what it logs, when, and after a failure.

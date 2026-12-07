@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Options;
 using WeatherAggregator.Core.Configuration;
 using WeatherAggregator.Core.Models;
+using WeatherAggregator.Core.Models.Anomalies;
+using WeatherAggregator.Core.Services.Anomalies;
 
 namespace WeatherAggregator.Core.Services;
 
