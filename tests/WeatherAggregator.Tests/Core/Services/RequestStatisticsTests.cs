@@ -36,7 +36,7 @@ public sealed class RequestStatisticsTests
     {
         Record(milliseconds, succeeded: true);
 
-        var provider = Single();
+        var provider = StatisticsOfP();
 
         Assert.Equal(1, BucketOf(provider, expected).Count);
         Assert.Equal(expected, provider.Performance);
@@ -52,7 +52,7 @@ public sealed class RequestStatisticsTests
         Record(150, succeeded: true);
         Record(400, succeeded: false);
 
-        var provider = Single();
+        var provider = StatisticsOfP();
 
         Assert.Equal(3, provider.TotalRequests);
         Assert.Equal(2, provider.SuccessfulRequests);
@@ -73,7 +73,7 @@ public sealed class RequestStatisticsTests
         _statistics.RecordCacheHit("p");
         _statistics.RecordCacheHit("p");
 
-        var provider = Single();
+        var provider = StatisticsOfP();
 
         Assert.Equal(2, provider.CacheHits);
         Assert.Equal(0, provider.TotalRequests);
@@ -108,7 +108,7 @@ public sealed class RequestStatisticsTests
             _statistics.RecordCacheHit("p");
         });
 
-        var provider = Single();
+        var provider = StatisticsOfP();
 
         Assert.Equal(10_000, provider.TotalRequests);
         Assert.Equal(5_000, provider.SuccessfulRequests);
@@ -146,7 +146,7 @@ public sealed class RequestStatisticsTests
         var recent = _statistics.GetRecentPerformance(["p"]).Single();
 
         Assert.Equal(new RecentPerformance("p", 1, 400, 2, 150), recent);
-        Assert.Equal(Single().TotalRequests, recent.WindowAttempts + recent.BaselineAttempts);
+        Assert.Equal(StatisticsOfP().TotalRequests, recent.WindowAttempts + recent.BaselineAttempts);
     }
 
     /// <summary>
@@ -188,7 +188,7 @@ public sealed class RequestStatisticsTests
     /// <summary>
     /// The statistics of provider <c>p</c>.
     /// </summary>
-    private ProviderStatistics Single() => _statistics.GetSnapshot(["p"]).Providers.Single();
+    private ProviderStatistics StatisticsOfP() => _statistics.GetSnapshot(["p"]).Providers.Single();
 
     /// <summary>
     /// The statistics of one bucket.

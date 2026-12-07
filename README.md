@@ -7,17 +7,18 @@ One request returns the forecasts of all three providers for a location as a sin
 ## Overview
 
 ```mermaid
-flowchart LR
+flowchart TD
     Client -->|GET /api/v1/forecasts| Forecasts[ForecastsController<br/>validation]
-    Forecasts --> Aggregator[ForecastAggregator<br/>filter, sort, limit]
-    Aggregator -->|one call per provider, in parallel| Cache[ProviderForecastCache<br/>fresh, stale, one call per key]
-    Cache -->|not fresh| Adapter[Provider adapter<br/>Open-Meteo, MET Norway, 7Timer]
-    Adapter --> Pipeline[Resilience pipeline<br/>retries, timeouts, circuit breaker]
-    Pipeline --> Recorder[RequestStatisticsHandler<br/>times every attempt]
-    Recorder --> External[(External APIs)]
-    Recorder --> Statistics[RequestStatistics<br/>in memory]
-    Cache -->|fresh hit| Statistics
     Client -->|GET /api/v1/stats| Stats[StatsController]
+    Forecasts --> Aggregator[ForecastAggregator<br/>filter, sort, limit]
+    Aggregator -->|in parallel, per provider| Cache[ProviderForecastCache<br/>fresh, stale, one call per key]
+    Cache -->|not fresh| Outbound
+    subgraph Outbound [Outbound call]
+        direction LR
+        Adapter[Provider adapter<br/>Open-Meteo, MET Norway, 7Timer] --> Pipeline[Resilience pipeline<br/>retries, timeouts, breaker] --> Recorder[RequestStatisticsHandler<br/>times every attempt] --> External[(External APIs)]
+    end
+    Outbound -->|every attempt| Statistics[RequestStatistics<br/>in memory]
+    Cache -->|fresh hit| Statistics
     Stats --> Statistics
     Monitor[PerformanceAnomalyMonitor<br/>background, every minute] -->|recent window vs baseline| Statistics
     Monitor --> Log[(Log)]
@@ -41,13 +42,6 @@ Requires .NET SDK 10:
 dotnet restore WeatherAggregator.slnx
 dotnet run --project src/WeatherAggregator.Api --urls http://localhost:5000
 dotnet test WeatherAggregator.slnx
-```
-
-The acceptance tests call the live providers, so they are skipped unless `RUN_ACCEPTANCE_TESTS=1`:
-
-```powershell
-$env:RUN_ACCEPTANCE_TESTS = "1"
-dotnet test tests/WeatherAggregator.AcceptanceTests
 ```
 
 In Development, OpenAPI is available at `http://localhost:5000/openapi/v1.json`.
@@ -233,14 +227,12 @@ info: WeatherAggregator.Api.BackgroundServices.PerformanceAnomalyMonitor[3]
 dotnet test WeatherAggregator.slnx
 ```
 
-- **`WeatherAggregator.Tests`** runs without the network. Fake providers and HTTP handlers replace the live services, and the in-memory API gets a handler that fails any call to the network. It covers:
-  - the provider adapters: JSON mapping, missing values, MET Norway's caching headers;
-  - the aggregator and the cache, with a fake clock: fresh, refresh, stale, expiry, one call per key;
-  - the statistics: buckets, averages, concurrent records, the timing handler;
-  - the performance anomalies, with a fake clock and logger: the recent window, the threshold, the minimum attempts, what the background check logs;
-  - the resilience pipeline of a real provider client: retries, `429` and `403`, attempt timeout, circuit breaker;
-  - the HTTP endpoints: response shape, every error code, partial `200`, `503`, `404`, `405`, OpenAPI.
-- **`WeatherAggregator.AcceptanceTests`** calls the live APIs: one test per provider, and an end-to-end test of `/forecasts` and `/stats`. It is skipped unless `RUN_ACCEPTANCE_TESTS=1` (see [Run](#run)), so a provider that changes its format is caught without making the normal test run depend on the network.
+`WeatherAggregator.Tests` runs without the network. Fake providers replace the live services, and the in-memory API gets a handler that fails any call to the network. It covers:
+
+- the aggregator and the cache, with a fake clock: fresh, refresh, stale, expiry, one call per key;
+- the statistics: buckets, averages, concurrent records;
+- the performance anomalies, with a fake clock and logger: the recent window, the threshold, the minimum attempts, what the background check logs;
+- the HTTP endpoints: response shape, every error code, partial `200`, `503`, `404`, `405`, OpenAPI.
 
 ## Project structure
 
@@ -250,7 +242,6 @@ dotnet test WeatherAggregator.slnx
 | `WeatherAggregator.Core` | Models (`ForecastPoint`, query and result records, enums), `IWeatherProvider`, `ForecastAggregator`, `ProviderForecastCache`, `RequestStatistics` | — |
 | `WeatherAggregator.Infrastructure` | Provider adapters with typed response models, HTTP clients, the statistics handler, provider options | Core |
 | `WeatherAggregator.Tests` | Unit and HTTP integration tests, in folders that follow `src`; no live calls | Api |
-| `WeatherAggregator.AcceptanceTests` | One test per provider against its live API, and an end-to-end test of `/forecasts` and `/stats` with the live providers | Api |
 
 To add a provider, implement `IWeatherProvider` in `Infrastructure/Providers/<Name>/`, with a `ProviderKey` constant that `Key` returns, and add one `AddProvider<T>` line in `InfrastructureServiceCollectionExtensions`. The aggregator, the provider filter, the cache, the statistics and the responses pick it up without other changes.
 

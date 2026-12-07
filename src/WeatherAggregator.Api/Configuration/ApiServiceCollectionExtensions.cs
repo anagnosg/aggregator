@@ -44,7 +44,7 @@ public static class ApiServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Enums as snake_case strings ("fresh", "time_asc") and numbers only as JSON numbers.
+    /// Enums as snake_case strings ("fresh", "time_asc") and numbers only as JSON numbers, so the OpenAPI schema shows them as numbers, not number-or-string.
     /// </summary>
     private static void ApplyJsonSettings(JsonSerializerOptions options)
     {
