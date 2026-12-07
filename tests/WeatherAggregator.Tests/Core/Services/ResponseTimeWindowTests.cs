@@ -3,7 +3,7 @@ using WeatherAggregator.Core.Services;
 namespace WeatherAggregator.Tests.Core.Services;
 
 /// <summary>
-/// The 10-second buckets of the recent window: what enters it, what leaves it, and reused slots.
+/// The attempts of the recent window: what enters it and what leaves it.
 /// </summary>
 public sealed class ResponseTimeWindowTests
 {
@@ -12,7 +12,7 @@ public sealed class ResponseTimeWindowTests
     private readonly ResponseTimeWindow _window = new(TimeSpan.FromMinutes(1));
 
     /// <summary>
-    /// Attempts within the window are summed, also across buckets.
+    /// Attempts within the window are summed.
     /// </summary>
     [Fact]
     public void Sums_the_attempts_in_the_window()
@@ -25,27 +25,15 @@ public sealed class ResponseTimeWindowTests
     }
 
     /// <summary>
-    /// An attempt stays in the window until its bucket is older than the window length.
+    /// An attempt stays in the window until it is a whole window old.
     /// </summary>
     [Fact]
-    public void An_attempt_leaves_once_its_bucket_is_older_than_the_window()
+    public void An_attempt_leaves_once_it_is_a_whole_window_old()
     {
         _window.Add(Start, Ms(100));
 
         Assert.Equal((1, 100.0), _window.Sum(Start.AddSeconds(59)));
         Assert.Equal((0, 0.0), _window.Sum(Start.AddSeconds(60)));
-    }
-
-    /// <summary>
-    /// A slot reused for a newer period starts over and keeps nothing of the older one.
-    /// </summary>
-    [Fact]
-    public void A_reused_slot_starts_over()
-    {
-        _window.Add(Start, Ms(100));
-        _window.Add(Start.AddMinutes(1), Ms(400));
-
-        Assert.Equal((1, 400.0), _window.Sum(Start.AddMinutes(1)));
     }
 
     /// <summary>

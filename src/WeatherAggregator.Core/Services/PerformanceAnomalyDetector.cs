@@ -30,7 +30,7 @@ public sealed class PerformanceAnomalyDetector(IOptions<StatisticsOptions> optio
             return null;
         }
 
-        var increase = windowMs / baselineMs - 1;
+        var increase = windowMs / baselineMs - 1; //(w-b)/b
         if (increase <= _options.Threshold)
         {
             return null;

@@ -261,7 +261,7 @@ MET Norway sets its own expiry, in every environment, as its terms require: the 
 
 A background service, `PerformanceAnomalyMonitor`, checks the statistics every minute. For each provider it compares two averages:
 
-- **window:** the attempts of the last 5 minutes, kept in 10-second buckets;
+- **window:** the attempts of the last 5 minutes, kept one by one;
 - **baseline:** every other attempt since the application started.
 
 A provider has an anomaly when its window average is more than 50 % above its baseline average. Only real outbound attempts count, and the cache answers most repeated requests, so a few calls could decide the result. The check therefore needs at least 5 attempts in the window and 20 in the baseline; with fewer it reports nothing.
@@ -325,7 +325,7 @@ Provider settings live in the `Providers` section of `appsettings.json`, the sta
 | `Statistics:SlowFrom` | `00:00:00.200` | inherited | 1 ms to 1 minute; attempts this long or longer are `slow`, the ones between are `average`. |
 | `Statistics:Anomalies:Enabled` | `true` | inherited | Whether the background anomaly check runs. |
 | `Statistics:Anomalies:CheckInterval` | `00:01:00` | inherited | 10 seconds to 1 hour, not longer than `Window`; how often the check runs. |
-| `Statistics:Anomalies:Window` | `00:05:00` | inherited | 1 minute to 1 hour, in whole 10 seconds; the recent period compared with the rest. |
+| `Statistics:Anomalies:Window` | `00:05:00` | inherited | 1 minute to 1 hour; the recent period compared with the rest. |
 | `Statistics:Anomalies:Threshold` | `0.5` | inherited | 0.01 to 10; `0.5` means an anomaly when the window is more than 50 % slower than usual. |
 | `Statistics:Anomalies:MinimumWindowAttempts` | `5` | inherited | 1 to 1000; attempts needed in the window. |
 | `Statistics:Anomalies:MinimumBaselineAttempts` | `20` | inherited | 1 to 100000; attempts needed outside the window. |

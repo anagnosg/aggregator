@@ -21,7 +21,6 @@ public sealed class InfrastructureServiceCollectionExtensionsTests
     [InlineData("Providers:MetNorway:UserAgent", "", "UserAgent")]
     [InlineData("Statistics:FastBelow", "00:00:00.300", "FastBelow")]
     [InlineData("Statistics:Anomalies:Window", "00:00:30", "Window")]
-    [InlineData("Statistics:Anomalies:Window", "00:05:05", "Window")]
     [InlineData("Statistics:Anomalies:CheckInterval", "00:10:00", "CheckInterval")]
     [InlineData("Statistics:Anomalies:Threshold", "0", "Threshold")]
     [InlineData("Statistics:Anomalies:MinimumWindowAttempts", "0", "MinimumWindowAttempts")]

@@ -19,7 +19,7 @@ public sealed class AnomalyOptions
     public TimeSpan CheckInterval { get; set; } = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    /// Recent period compared with the rest of the attempts; a whole number of 10-second buckets.
+    /// Recent period compared with the rest of the attempts.
     /// </summary>
     [Range(typeof(TimeSpan), "00:01:00", "01:00:00")]
     public TimeSpan Window { get; set; } = TimeSpan.FromMinutes(5);
