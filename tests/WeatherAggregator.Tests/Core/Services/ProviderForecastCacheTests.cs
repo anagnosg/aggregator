@@ -48,9 +48,9 @@ public sealed class ProviderForecastCacheTests : IDisposable
     {
         var provider = new ScriptedProvider("p").Returns(Response(10));
 
-        await Get(provider);
+        await GetFromCache(provider);
         _time.Advance(FreshTtl - TimeSpan.FromSeconds(1));
-        var result = await Get(provider);
+        var result = await GetFromCache(provider);
 
         Assert.Equal(ProviderStatus.Fresh, result.Status);
         Assert.Equal(Start, result.RetrievedAtUtc);
@@ -66,9 +66,9 @@ public sealed class ProviderForecastCacheTests : IDisposable
     {
         var provider = new ScriptedProvider("p").Returns(Response(10)).Returns(Response(20));
 
-        await Get(provider);
+        await GetFromCache(provider);
         _time.Advance(FreshTtl);
-        var result = await Get(provider);
+        var result = await GetFromCache(provider);
 
         Assert.Equal(ProviderStatus.Fresh, result.Status);
         Assert.Equal(20, Temperature(result));
@@ -87,13 +87,13 @@ public sealed class ProviderForecastCacheTests : IDisposable
             .Returns(Response(10, expiresAt))
             .Returns(Response(20));
 
-        await Get(provider);
+        await GetFromCache(provider);
         _time.Advance(TimeSpan.FromHours(1));
-        await Get(provider);
+        await GetFromCache(provider);
         Assert.Equal(1, provider.Calls);
 
         _time.SetUtcNow(expiresAt);
-        await Get(provider);
+        await GetFromCache(provider);
         Assert.Equal(2, provider.Calls);
     }
 
@@ -105,9 +105,9 @@ public sealed class ProviderForecastCacheTests : IDisposable
     {
         var provider = new ScriptedProvider("p").Returns(Response(10)).Fails();
 
-        await Get(provider);
+        await GetFromCache(provider);
         _time.Advance(FreshTtl + TimeSpan.FromMinutes(1));
-        var result = await Get(provider);
+        var result = await GetFromCache(provider);
 
         Assert.Equal(ProviderStatus.Stale, result.Status);
         Assert.Equal(10, Temperature(result));
@@ -122,9 +122,9 @@ public sealed class ProviderForecastCacheTests : IDisposable
     {
         var provider = new ScriptedProvider("p").Returns(Response(10)).Fails();
 
-        await Get(provider);
+        await GetFromCache(provider);
         _time.Advance(MaxStaleAge + TimeSpan.FromSeconds(1));
-        var result = await Get(provider);
+        var result = await GetFromCache(provider);
 
         Assert.Equal(ProviderStatus.Unavailable, result.Status);
         Assert.Empty(result.Points);
@@ -142,9 +142,9 @@ public sealed class ProviderForecastCacheTests : IDisposable
             .Returns(Response(10, lastModified: lastModified))
             .Returns(ProviderResponse.NotModified(null));
 
-        await Get(provider);
+        await GetFromCache(provider);
         _time.Advance(FreshTtl + TimeSpan.FromMinutes(1));
-        var result = await Get(provider);
+        var result = await GetFromCache(provider);
 
         Assert.Equal(ProviderStatus.Fresh, result.Status);
         Assert.Equal(10, Temperature(result));
@@ -165,7 +165,7 @@ public sealed class ProviderForecastCacheTests : IDisposable
             return Response(10);
         });
 
-        var requests = Enumerable.Range(0, 10).Select(_ => Get(provider)).ToList();
+        var requests = Enumerable.Range(0, 10).Select(_ => GetFromCache(provider)).ToList();
         release.SetResult();
         var results = await Task.WhenAll(requests);
 
@@ -181,8 +181,8 @@ public sealed class ProviderForecastCacheTests : IDisposable
     {
         var provider = new ScriptedProvider("p").Returns(Response(10));
 
-        await Get(provider, 37.98381, 23.72751);
-        await Get(provider, 37.98384, 23.72749);
+        await GetFromCache(provider, 37.98381, 23.72751);
+        await GetFromCache(provider, 37.98384, 23.72749);
 
         Assert.Equal(1, provider.Calls);
     }
@@ -195,8 +195,8 @@ public sealed class ProviderForecastCacheTests : IDisposable
     {
         var provider = new ScriptedProvider("p").Returns(Response(10)).Returns(Response(20));
 
-        var first = await Get(provider, 1, 2);
-        var second = await Get(provider, 3, 4);
+        var first = await GetFromCache(provider, 1, 2);
+        var second = await GetFromCache(provider, 3, 4);
 
         Assert.Equal(2, provider.Calls);
         Assert.Equal(10, Temperature(first));
@@ -218,7 +218,7 @@ public sealed class ProviderForecastCacheTests : IDisposable
         using var leaving = new CancellationTokenSource();
 
         var leavingRequest = _cache.GetAsync(provider, 1, 2, leaving.Token);
-        var stayingRequest = Get(provider);
+        var stayingRequest = GetFromCache(provider);
         leaving.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => leavingRequest);
@@ -232,7 +232,7 @@ public sealed class ProviderForecastCacheTests : IDisposable
     /// <summary>
     /// The cached forecast of the provider for a location.
     /// </summary>
-    private Task<ProviderForecast> Get(IWeatherProvider provider, double latitude = 1, double longitude = 2) =>
+    private Task<ProviderForecast> GetFromCache(IWeatherProvider provider, double latitude = 1, double longitude = 2) =>
         _cache.GetAsync(provider, latitude, longitude, CancellationToken.None);
 
     /// <summary>

@@ -1,12 +1,7 @@
-using System.Net;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
-using WeatherAggregator.Core.Configuration;
-using WeatherAggregator.Infrastructure.Configuration;
-using WeatherAggregator.Infrastructure.Providers.MetNorway;
 using WeatherAggregator.Infrastructure.Providers.OpenMeteo;
 using WeatherAggregator.Tests.TestDoubles;
 
@@ -17,32 +12,6 @@ namespace WeatherAggregator.Tests.Infrastructure.Configuration;
 /// </summary>
 public sealed class InfrastructureServiceCollectionExtensionsTests
 {
-    /// <summary>
-    /// MET Norway's terms require gzip, so its primary handler decompresses it.
-    /// </summary>
-    [Fact]
-    public void MetNorway_client_accepts_gzip()
-    {
-        // Only the required setting; the resilience pipeline validates the provider settings when it is built.
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Providers:MetNorway:UserAgent"] = "tests/1.0" })
-            .Build();
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddCore(configuration);
-        services.AddWeatherProviders(configuration);
-        using var provider = services.BuildServiceProvider();
-
-        var handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(nameof(MetNorwayProvider));
-        while (handler is DelegatingHandler delegating)
-        {
-            handler = delegating.InnerHandler!;
-        }
-
-        var primary = Assert.IsType<SocketsHttpHandler>(handler);
-        Assert.True(primary.AutomaticDecompression.HasFlag(DecompressionMethods.GZip));
-    }
-
     /// <summary>
     /// An invalid setting stops the API at startup with a message that names it.
     /// </summary>

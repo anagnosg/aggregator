@@ -210,11 +210,9 @@ MET Norway sets its own expiry, in every environment, as its terms require: the 
 dotnet test WeatherAggregator.slnx
 ```
 
-- **`WeatherAggregator.Tests`** runs without the network. Fake providers and HTTP handlers replace the live services, and the in-memory API gets a handler that fails any call to the network. It covers:
-  - the provider adapters: JSON mapping, missing values, MET Norway's caching headers;
+- **`WeatherAggregator.Tests`** runs without the network. Fake providers replace the live services, and the in-memory API gets a handler that fails any call to the network. It covers:
   - the aggregator and the cache, with a fake clock: fresh, refresh, stale, expiry, one call per key;
-  - the statistics: buckets, averages, concurrent records, the timing handler;
-  - the resilience pipeline of a real provider client: retries, `429` and `403`, attempt timeout, circuit breaker;
+  - the statistics: buckets, averages, concurrent records;
   - the HTTP endpoints: response shape, every error code, partial `200`, `503`, `404`, `405`, OpenAPI.
 - **`WeatherAggregator.AcceptanceTests`** calls the live APIs: one test per provider, and an end-to-end test of `/forecasts` and `/stats`. It is skipped unless `RUN_ACCEPTANCE_TESTS=1` (see [Run](#run)), so a provider that changes its format is caught without making the normal test run depend on the network.
 
