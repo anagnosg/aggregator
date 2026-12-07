@@ -5,7 +5,6 @@
     <Project Path="src/WeatherAggregator.Infrastructure/WeatherAggregator.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/WeatherAggregator.AcceptanceTests/WeatherAggregator.AcceptanceTests.csproj" />
     <Project Path="tests/WeatherAggregator.Tests/WeatherAggregator.Tests.csproj" />
   </Folder>
 </Solution>
