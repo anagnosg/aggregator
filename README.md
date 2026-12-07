@@ -186,7 +186,7 @@ WWW-Authenticate: Bearer error="invalid_token", error_description="The signature
 {"code":"UNAUTHORIZED","message":"A valid bearer token is required.","devMessage":"GET /api/v1/stats"}
 ```
 
-**The token service.** `WeatherAggregator.Auth` is a separate solution (`auth/WeatherAggregator.Auth.slnx`) with only the Duende IdentityServer setup: one API scope, the API as a resource and one client. Duende creates the signing keys, rotates them and keeps them in `auth/src/WeatherAggregator.Auth/keys/`, which is not in the repository. The development client and its secret are in `appsettings.Development.json`, for local use only; elsewhere they come from environment variables or user secrets, and without them the service does not start.
+**The token service.** `WeatherAggregator.Auth` is a separate solution (`auth/WeatherAggregator.Auth.slnx`) with only the Duende IdentityServer setup: one API scope, the API as a resource and one client. Duende creates the signing keys, rotates them and keeps them in `auth/src/WeatherAggregator.Auth/keys/`, which is not in the repository. The development client and its secret are in `appsettings.Development.json`, for local use only.
 
 | Setting (`WeatherAggregator.Auth`) | Default | Rule |
 | --- | --- | --- |
@@ -194,8 +194,6 @@ WWW-Authenticate: Bearer error="invalid_token", error_description="The signature
 | `Auth:AccessTokenLifetime` | `00:15:00` | 1 minute to 1 hour. |
 | `Auth:ClientId` | `weather-client` in Development only | Required. |
 | `Auth:ClientSecret` | development value in Development only | Required, at least 16 characters. |
-
-**Duende license.** Without a license key Duende IdentityServer works fully, which its terms allow for development and testing, and logs that no license is configured. A production deployment needs a Duende license, or its Community Edition where eligible.
 
 **Production.** Run the token service over HTTPS; outside Development the API refuses a discovery document over plain HTTP. Set `Authentication:Authority` to the service's address, use a real client secret, and keep the signing keys in shared storage when the service runs on several instances.
 
