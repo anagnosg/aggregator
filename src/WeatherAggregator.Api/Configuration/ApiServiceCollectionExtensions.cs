@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
+using WeatherAggregator.Api.Authentication;
 using WeatherAggregator.Api.ErrorHandling;
 using WeatherAggregator.Api.ModelBinding;
 using WeatherAggregator.Api.Validators;
@@ -36,7 +37,7 @@ public static class ApiServiceCollectionExtensions
 
         services.AddValidatorsFromAssemblyContaining<ForecastRequestValidator>();
         services.AddExceptionHandler<GlobalExceptionHandler>();
-        services.AddOpenApi();
+        services.AddOpenApi(options => options.AddDocumentTransformer<BearerSecuritySchemeTransformer>());
 
         return services;
     }

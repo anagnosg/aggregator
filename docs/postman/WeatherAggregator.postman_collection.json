@@ -2,14 +2,91 @@
   "info": {
     "_postman_id": "411590c2-7e80-4598-8109-a3158b5315a6",
     "name": "API Aggregator — Weather Forecast",
-    "description": "Requests for the WeatherAggregator API (ASP.NET Core, .NET 10), which combines temperature (°C) and relative humidity (%) forecasts from Open-Meteo, MET Norway Locationforecast 2.0 and 7Timer CIVIL. \"Service API\" calls the running API; \"Upstream providers\" calls the providers directly for manual checks. MET Norway requires acceptance of its terms and a genuine User-Agent; Open-Meteo and 7Timer are for non-commercial use.",
+    "description": "Requests for the WeatherAggregator API (ASP.NET Core, .NET 10), which combines temperature (°C) and relative humidity (%) forecasts from Open-Meteo, MET Norway Locationforecast 2.0 and 7Timer CIVIL. \"Service API\" calls the running API with an access token from WeatherAggregator.Auth, fetched automatically; \"Upstream providers\" calls the providers directly for manual checks. MET Norway requires acceptance of its terms and a genuine User-Agent; Open-Meteo and 7Timer are for non-commercial use.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
     {
       "name": "Service API",
-      "description": "The two endpoints of WeatherAggregator.Api. Set aggregator_base_url to the address the API listens on.",
+      "description": "The two endpoints of WeatherAggregator.Api, which require a bearer token ({{access_token}}). Set aggregator_base_url to the address the API listens on and auth_base_url to the token service. Before each request the folder script gets a token with client_id and client_secret (client credentials) when there is none or it is about to expire.",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Gets an access token from the token service when there is none or it expires within 30 seconds.",
+              "const token = pm.collectionVariables.get(\"access_token\");",
+              "const expiresAt = Number(pm.collectionVariables.get(\"access_token_expires_at\") || 0);",
+              "if (!token || Date.now() > expiresAt - 30000) {",
+              "  pm.sendRequest({",
+              "    url: pm.collectionVariables.get(\"auth_base_url\") + \"/connect/token\",",
+              "    method: \"POST\",",
+              "    header: { \"Content-Type\": \"application/x-www-form-urlencoded\" },",
+              "    body: { mode: \"urlencoded\", urlencoded: [",
+              "      { key: \"grant_type\", value: \"client_credentials\" },",
+              "      { key: \"client_id\", value: pm.collectionVariables.get(\"client_id\") },",
+              "      { key: \"client_secret\", value: pm.collectionVariables.get(\"client_secret\") },",
+              "      { key: \"scope\", value: \"weather-aggregator\" }",
+              "    ] }",
+              "  }, function (err, res) {",
+              "    if (err || res.code !== 200) { console.error(\"Token request failed\", err || res.text()); return; }",
+              "    const body = res.json();",
+              "    pm.collectionVariables.set(\"access_token\", body.access_token);",
+              "    pm.collectionVariables.set(\"access_token_expires_at\", String(Date.now() + body.expires_in * 1000));",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ],
       "item": [
+        {
+          "name": "POST access token (client credentials)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Bearer access token\", function () { pm.expect(data.token_type).to.eql(\"Bearer\"); pm.expect(data.access_token).to.be.a(\"string\"); pm.expect(data.expires_in).to.be.above(0); });",
+                  "pm.collectionVariables.set(\"access_token\", data.access_token);",
+                  "pm.collectionVariables.set(\"access_token_expires_at\", String(Date.now() + data.expires_in * 1000));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "grant_type=client_credentials&client_id={{client_id}}&client_secret={{client_secret}}&scope=weather-aggregator"
+            },
+            "url": {
+              "raw": "{{auth_base_url}}/connect/token",
+              "host": [
+                "{{auth_base_url}}"
+              ],
+              "path": [
+                "connect",
+                "token"
+              ]
+            },
+            "description": "WeatherAggregator.Auth (Duende IdentityServer). OAuth 2.0 client credentials: returns access_token (JWT, RS256, audience weather-aggregator), token_type Bearer and expires_in (900 seconds). Wrong credentials return 400 invalid_client. The folder script calls this automatically; send it by hand to see the token or to replace it."
+          },
+          "response": []
+        },
         {
           "name": "GET aggregated forecasts",
           "event": [
@@ -27,6 +104,16 @@
             }
           ],
           "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "GET",
             "header": [
               {
@@ -76,6 +163,16 @@
             }
           ],
           "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "GET",
             "header": [
               {
@@ -95,6 +192,47 @@
               ]
             },
             "description": "Implemented in WeatherAggregator.Api (.NET 10). Always 200, no query parameters. In-memory statistics per instance since it started (since), reset on restart. Per provider: totalRequests (every real outbound HTTP attempt, each retry counted), successfulRequests (2xx and 304), failedRequests (other status, attempt timeout, network error), averageResponseTimeMs (all attempts, up to the whole body, 1 decimal), performance (fast/average/slow of the average), buckets fast < 100 ms, average 100–199 ms, slow >= 200 ms (limits from Statistics:FastBelow and Statistics:SlowFrom), and cacheHits (requests answered from fresh cached data, not outbound). Calls skipped by an open circuit breaker are not counted. Every registered provider is listed, with zeros before its first call."
+          },
+          "response": []
+        },
+        {
+          "name": "GET statistics without a token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Bearer challenge\", function () { pm.expect(pm.response.headers.get(\"WWW-Authenticate\")).to.match(/^Bearer/); });",
+                  "pm.test(\"Common error model\", function () { pm.expect(pm.response.json().code).to.eql(\"UNAUTHORIZED\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{aggregator_base_url}}/api/v1/stats",
+              "host": [
+                "{{aggregator_base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "stats"
+              ]
+            },
+            "description": "Every endpoint requires a valid access token. Without one, or with an expired or invalid one, the API returns 401 with code UNAUTHORIZED and a WWW-Authenticate: Bearer header."
           },
           "response": []
         }
@@ -287,6 +425,26 @@
     {
       "key": "aggregator_base_url",
       "value": "http://localhost:5000"
+    },
+    {
+      "key": "auth_base_url",
+      "value": "http://localhost:5001"
+    },
+    {
+      "key": "client_id",
+      "value": "weather-client"
+    },
+    {
+      "key": "client_secret",
+      "value": "development-only-secret-do-not-use-elsewhere"
+    },
+    {
+      "key": "access_token",
+      "value": ""
+    },
+    {
+      "key": "access_token_expires_at",
+      "value": ""
     },
     {
       "key": "latitude",

@@ -2,14 +2,17 @@
 
 ASP.NET Core 10 API that retrieves temperature and relative humidity forecasts from Open-Meteo, MET Norway Locationforecast, and 7Timer concurrently.
 
-One request returns the forecasts of all three providers for a location as a single list that can be filtered and sorted, so the providers can be compared at the same UTC time. A second endpoint reports, per provider, the outbound requests and their response times.
+One request returns the forecasts of all three providers for a location as a single list that can be filtered and sorted, so the providers can be compared at the same UTC time. A second endpoint reports, per provider, the outbound requests and their response times. Both endpoints require a JWT access token from a separate token service, `WeatherAggregator.Auth`, built on Duende IdentityServer.
 
 ## Overview
 
 ```mermaid
 flowchart TD
-    Client -->|GET /api/v1/forecasts| Forecasts[ForecastsController<br/>validation]
-    Client -->|GET /api/v1/stats| Stats[StatsController]
+    Client -->|POST /connect/token| Auth[WeatherAggregator.Auth<br/>Duende IdentityServer]
+    Auth -.->|public signing keys| Bearer
+    Client -->|Bearer token| Bearer[JWT bearer check<br/>every endpoint]
+    Bearer -->|GET /api/v1/forecasts| Forecasts[ForecastsController<br/>validation]
+    Bearer -->|GET /api/v1/stats| Stats[StatsController]
     Forecasts --> Aggregator[ForecastAggregator<br/>filter, sort, limit]
     Aggregator -->|in parallel, per provider| Cache[ProviderForecastCache<br/>fresh, stale, one call per key]
     Cache -->|not fresh| Outbound
@@ -30,22 +33,37 @@ Main design decisions:
 - **Cache with stale fallback.** Data is cached per provider and location. Concurrent requests share one outbound call, and older data is returned as `stale` when a refresh fails.
 - **Statistics count real outbound attempts.** They are recorded inside the resilience pipeline, so every retry counts and cache hits do not.
 - **One error model.** Every error has the same body with its own code (see [Errors](#errors)).
+- **A separate token service.** `WeatherAggregator.Auth` issues the tokens and the API only checks them, with the public keys the service publishes. The API holds no signing key, and another identity provider can replace the service by changing one setting (see [Authentication](#authentication)).
 
 ## Run
 
-Requires .NET SDK 10:
+Requires .NET SDK 10. Start the token service and the API, each in its own terminal:
 
 ```powershell
-dotnet restore WeatherAggregator.slnx
+dotnet run --project auth/src/WeatherAggregator.Auth --urls http://localhost:5001
 dotnet run --project src/WeatherAggregator.Api --urls http://localhost:5000
+```
+
+Get a token with the development client and call the API with it:
+
+```powershell
+$token = (Invoke-RestMethod -Method Post http://localhost:5001/connect/token -Body @{
+    grant_type = "client_credentials"; client_id = "weather-client"
+    client_secret = "development-only-secret-do-not-use-elsewhere"; scope = "weather-aggregator" }).access_token
+Invoke-RestMethod "http://localhost:5000/api/v1/forecasts?latitude=37.9838&longitude=23.7275&limit=3" -Headers @{ Authorization = "Bearer $token" }
+```
+
+Run the tests:
+
+```powershell
 dotnet test WeatherAggregator.slnx
 ```
 
-In Development, OpenAPI is available at `http://localhost:5000/openapi/v1.json`.
+In Development, OpenAPI is available without a token at `http://localhost:5000/openapi/v1.json`.
 
 ## VS Code
 
-Open the repository folder in VS Code and install the recommended C# extension. Choose **Run and Debug → WeatherAggregator.Api → F5**. The build task runs first, then the API listens on `http://localhost:5000`. Try `http://localhost:5000/api/v1/forecasts?latitude=37.9838&longitude=23.7275&provider=open-meteo` or the request in `src/WeatherAggregator.Api/WeatherAggregator.Api.http`. A Postman collection with both endpoints, response checks and direct provider requests is in `docs/postman/WeatherAggregator.postman_collection.json`. Use **Terminal → Run Task → test WeatherAggregator** to run the tests.
+Open the repository folder in VS Code and install the recommended C# extension. Choose **Run and Debug → Auth + Api → F5**. Both projects are built, then the token service listens on `http://localhost:5001` and the API on `http://localhost:5000`. The requests in `src/WeatherAggregator.Api/WeatherAggregator.Api.http` get a token first and send it. A Postman collection with both endpoints, response checks and direct provider requests is in `docs/postman/WeatherAggregator.postman_collection.json`; it gets a token automatically before each API request. Use **Terminal → Run Task → test WeatherAggregator** to run the tests.
 
 ## Forecast endpoint
 
@@ -115,7 +133,7 @@ Status codes: `200` if at least one selected provider has data, `400` for an inv
 
 ## Errors
 
-Every error response, including `404`, `405` and `500`, has the same body:
+Every error response, including `401`, `404`, `405` and `500`, has the same body:
 
 ```json
 {
@@ -134,11 +152,49 @@ Every error response, including `404`, `405` and `500`, has the same body:
 | Status | Codes |
 | --- | --- |
 | `400` | `LATITUDE_REQUIRED`, `LATITUDE_OUT_OF_RANGE`, `LONGITUDE_REQUIRED`, `LONGITUDE_OUT_OF_RANGE`, `PROVIDER_UNKNOWN`, `LIMIT_OUT_OF_RANGE`, `TIME_RANGE_INVALID`, `INVALID_FORMAT` (a value that cannot be read, e.g. `latitude=abc`, a time without `Z`, an unknown `sort`), `VALIDATION_FAILED` (several of these) |
+| `401` | `UNAUTHORIZED`: missing, expired or invalid token (see [Authentication](#authentication)) |
 | `503` | `PROVIDERS_UNAVAILABLE` |
 | `404`, `405` | `NOT_FOUND`, `METHOD_NOT_ALLOWED`; any other bodiless error status returns `HTTP_ERROR` |
 | `500` | `INTERNAL_ERROR` |
 
 Format errors (`INVALID_FORMAT`) are reported before the other rules run, so a query with both kinds returns only the format errors first.
+
+## Authentication
+
+Every endpoint requires an access token, except the OpenAPI document in Development. Clients are applications, not users, so they use the OAuth 2.0 client credentials flow:
+
+1. The client sends its id and secret to `POST /connect/token` of `WeatherAggregator.Auth` (form fields `grant_type=client_credentials`, `client_id`, `client_secret`, `scope=weather-aggregator`).
+2. The service returns a JWT access token, signed with RS256, valid for 15 minutes. There is no refresh token: the client asks for a new one.
+3. The client sends `Authorization: Bearer <token>` with each request to the API.
+
+The API gets the issuer and the public signing keys from the service's discovery document (`/.well-known/openid-configuration`) and accepts a token only when:
+
+- its signature matches one of those keys, and the algorithm is RS256;
+- its issuer is the service and its audience is `weather-aggregator`;
+- it has not expired, with 30 seconds of tolerance for clock differences;
+- it is an access token (`typ: at+jwt`), not an ID token.
+
+Otherwise it returns `401` with the common error body and a `WWW-Authenticate: Bearer` header; for an invalid token the header also says why:
+
+```text
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer error="invalid_token", error_description="The signature is invalid"
+
+{"code":"UNAUTHORIZED","message":"A valid bearer token is required.","devMessage":"GET /api/v1/stats"}
+```
+
+**The token service.** `WeatherAggregator.Auth` is a separate solution (`auth/WeatherAggregator.Auth.slnx`) with only the Duende IdentityServer setup: one API scope, the API as a resource and one client. Duende creates the signing keys, rotates them and keeps them in `auth/src/WeatherAggregator.Auth/keys/`, which is not in the repository. The development client and its secret are in `appsettings.Development.json`, for local use only; elsewhere they come from environment variables or user secrets, and without them the service does not start.
+
+| Setting (`WeatherAggregator.Auth`) | Default | Rule |
+| --- | --- | --- |
+| `Auth:ApiName` | `weather-aggregator` | Required; the token audience and scope. Must match the API's `Authentication:Audience`. |
+| `Auth:AccessTokenLifetime` | `00:15:00` | 1 minute to 1 hour. |
+| `Auth:ClientId` | `weather-client` in Development only | Required. |
+| `Auth:ClientSecret` | development value in Development only | Required, at least 16 characters. |
+
+**Duende license.** Without a license key Duende IdentityServer works fully, which its terms allow for development and testing, and logs that no license is configured. A production deployment needs a Duende license, or its Community Edition where eligible.
+
+**Production.** Run the token service over HTTPS; outside Development the API refuses a discovery document over plain HTTP. Set `Authentication:Authority` to the service's address, use a real client secret, and keep the signing keys in shared storage when the service runs on several instances.
 
 ## Resilience
 
@@ -208,22 +264,24 @@ dotnet test WeatherAggregator.slnx
 
 - the aggregator and the cache, with a fake clock: fresh, refresh, stale, expiry, one call per key;
 - the statistics: buckets, averages, concurrent records;
-- the HTTP endpoints: response shape, every error code, partial `200`, `503`, `404`, `405`, OpenAPI.
+- the HTTP endpoints: response shape, every error code, partial `200`, `503`, `404`, `405`, OpenAPI;
+- authentication: no token, and expired, wrongly signed, wrong issuer or audience, ID and malformed tokens return `401`; a valid token gets through. The tests sign their own tokens with a local key, so they never call the token service.
 
 ## Project structure
 
 | Project | Contents | Depends on |
 | --- | --- | --- |
-| `WeatherAggregator.Api` | Controllers, DTOs exchanged with clients, FluentValidation validators, error handling, model binding, JSON settings, `Program.cs` | Core, Infrastructure |
+| `WeatherAggregator.Api` | Controllers, DTOs exchanged with clients, FluentValidation validators, error handling, model binding, JSON settings, JWT bearer authentication, `Program.cs` | Core, Infrastructure |
 | `WeatherAggregator.Core` | Models (`ForecastPoint`, query and result records, enums), `IWeatherProvider`, `ForecastAggregator`, `ProviderForecastCache`, `RequestStatistics` | — |
 | `WeatherAggregator.Infrastructure` | Provider adapters with typed response models, HTTP clients, the statistics handler, provider options | Core |
 | `WeatherAggregator.Tests` | Unit and HTTP integration tests, in folders that follow `src`; no live calls | Api |
+| `WeatherAggregator.Auth` | The token service (Duende IdentityServer), in its own solution `auth/WeatherAggregator.Auth.slnx` | — |
 
 To add a provider, implement `IWeatherProvider` in `Infrastructure/Providers/<Name>/`, with a `ProviderKey` constant that `Key` returns, and add one `AddProvider<T>` line in `InfrastructureServiceCollectionExtensions`. The aggregator, the provider filter, the cache, the statistics and the responses pick it up without other changes.
 
 ## Configuration
 
-Provider settings live in the `Providers` section of `appsettings.json`, and the statistics buckets in `Statistics`. `appsettings.Development.json` overrides them for local development.
+Provider settings live in the `Providers` section of `appsettings.json`, the statistics buckets in `Statistics`, and the token check in `Authentication`. `appsettings.Development.json` overrides them for local development.
 
 | Setting | Production default | Development | Rule |
 | --- | --- | --- | --- |
@@ -241,6 +299,8 @@ Provider settings live in the `Providers` section of `appsettings.json`, and the
 | `Providers:MetNorway:UserAgent` | project identifier | inherited | Required; MET Norway returns `403` without an identifying User-Agent. |
 | `Statistics:FastBelow` | `00:00:00.100` | inherited | 1 ms to 1 minute, shorter than `SlowFrom`; attempts shorter than this are `fast`. |
 | `Statistics:SlowFrom` | `00:00:00.200` | inherited | 1 ms to 1 minute; attempts this long or longer are `slow`, the ones between are `average`. |
+| `Authentication:Authority` | none | `http://localhost:5001` | Required, an absolute http or https URL; the token service. HTTPS outside Development. |
+| `Authentication:Audience` | `weather-aggregator` | inherited | Required; the audience tokens must carry. |
 
 Settings are validated at startup: an invalid value stops the API with a message naming the setting. Override any value with an environment variable that uses `__` as the separator, for example `Providers__Cache__FreshTtl=00:05:00`. None of the current providers needs an API key. Any future key or other secret belongs in user secrets or environment variables, never in the repository.
 
