@@ -23,6 +23,8 @@ flowchart TD
     Outbound -->|every attempt| Statistics[RequestStatistics<br/>in memory]
     Cache -->|fresh hit| Statistics
     Stats --> Statistics
+    Monitor[PerformanceAnomalyMonitor<br/>background, every minute] -->|recent window vs baseline| Statistics
+    Monitor --> Log[(Log)]
 ```
 
 Main design decisions:
@@ -33,6 +35,7 @@ Main design decisions:
 - **Cache with stale fallback.** Data is cached per provider and location. Concurrent requests share one outbound call, and older data is returned as `stale` when a refresh fails.
 - **Statistics count real outbound attempts.** They are recorded inside the resilience pipeline, so every retry counts and cache hits do not.
 - **One error model.** Every error has the same body with its own code (see [Errors](#errors)).
+- **Performance anomalies in the log.** A background check compares each provider's last 5 minutes with its usual response time and logs when it becomes much slower, and when it recovers (see [Performance anomalies](#performance-anomalies)).
 - **A separate token service.** `WeatherAggregator.Auth` issues the tokens and the API only checks them, with the public keys the service publishes. The API holds no signing key, and another identity provider can replace the service by changing one setting (see [Authentication](#authentication)).
 
 ## Run
@@ -254,6 +257,26 @@ MET Norway sets its own expiry, in every environment, as its terms require: the 
 
 **Thread safety.** Many requests record at the same time. Each provider has its own counters behind a lock, so an attempt updates its bucket, its total time and its success or failure count together. A snapshot copies each provider's counters under the same lock, so `totalRequests` always equals `successfulRequests + failedRequests` and the bucket counts. The providers are kept in a `ConcurrentDictionary`. The statistics service is a singleton, and `since` is set when the application starts.
 
+## Performance anomalies
+
+A background service, `PerformanceAnomalyMonitor`, checks the statistics every minute. For each provider it compares two averages:
+
+- **window:** the attempts of the last 5 minutes, kept one by one;
+- **baseline:** every other attempt since the application started.
+
+A provider has an anomaly when its window average is more than 50 % above its baseline average. Only real outbound attempts count, and the cache answers most repeated requests, so a few calls could decide the result. The check therefore needs at least 5 attempts in the window and 20 in the baseline; with fewer it reports nothing.
+
+The start of an anomaly is logged once as a `Warning`, and its end as `Information`. Nothing is logged while it lasts. A failed check is logged as an `Error` and the next check runs as usual. All values are settings under `Statistics:Anomalies` (see [Configuration](#configuration)); `Enabled: false` turns the check off.
+
+From a local run with a 1-minute window, where a proxy delayed Open-Meteo by 0.6 s for a few calls:
+
+```text
+warn: WeatherAggregator.Api.BackgroundServices.Anomalies.PerformanceAnomalyMonitor[2]
+      Performance anomaly for open-meteo: 652.8 ms average over the last 00:01:00 (7 attempts), 742% above its usual 77.5 ms (25 attempts).
+info: WeatherAggregator.Api.BackgroundServices.Anomalies.PerformanceAnomalyMonitor[3]
+      Performance of open-meteo is back to normal.
+```
+
 ## Testing
 
 ```powershell
@@ -264,6 +287,7 @@ dotnet test WeatherAggregator.slnx
 
 - the aggregator and the cache, with a fake clock: fresh, refresh, stale, expiry, one call per key;
 - the statistics: buckets, averages, concurrent records;
+- the performance anomalies, with a fake clock and logger: the recent window, the threshold, the minimum attempts, what the background check logs;
 - the HTTP endpoints: response shape, every error code, partial `200`, `503`, `404`, `405`, OpenAPI;
 - authentication: no token, and expired, wrongly signed, wrong issuer or audience, ID and malformed tokens return `401`; a valid token gets through. The tests sign their own tokens with a local key, so they never call the token service.
 
@@ -299,6 +323,12 @@ Provider settings live in the `Providers` section of `appsettings.json`, the sta
 | `Providers:MetNorway:UserAgent` | project identifier | inherited | Required; MET Norway returns `403` without an identifying User-Agent. |
 | `Statistics:FastBelow` | `00:00:00.100` | inherited | 1 ms to 1 minute, shorter than `SlowFrom`; attempts shorter than this are `fast`. |
 | `Statistics:SlowFrom` | `00:00:00.200` | inherited | 1 ms to 1 minute; attempts this long or longer are `slow`, the ones between are `average`. |
+| `Statistics:Anomalies:Enabled` | `true` | inherited | Whether the background anomaly check runs. |
+| `Statistics:Anomalies:CheckInterval` | `00:01:00` | inherited | 10 seconds to 1 hour, not longer than `Window`; how often the check runs. |
+| `Statistics:Anomalies:Window` | `00:05:00` | inherited | 1 minute to 1 hour; the recent period compared with the rest. |
+| `Statistics:Anomalies:Threshold` | `0.5` | inherited | 0.01 to 10; `0.5` means an anomaly when the window is more than 50 % slower than usual. |
+| `Statistics:Anomalies:MinimumWindowAttempts` | `5` | inherited | 1 to 1000; attempts needed in the window. |
+| `Statistics:Anomalies:MinimumBaselineAttempts` | `20` | inherited | 1 to 100000; attempts needed outside the window. |
 | `Authentication:Authority` | none | `http://localhost:5001` | Required, an absolute http or https URL; the token service. HTTPS outside Development. |
 | `Authentication:Audience` | `weather-aggregator` | inherited | Required; the audience tokens must carry. |
 

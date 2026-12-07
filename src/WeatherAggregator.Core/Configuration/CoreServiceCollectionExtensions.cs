@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using WeatherAggregator.Core.Services;
+using WeatherAggregator.Core.Services.Anomalies;
 
 namespace WeatherAggregator.Core.Configuration;
 
@@ -11,7 +12,7 @@ namespace WeatherAggregator.Core.Configuration;
 public static class CoreServiceCollectionExtensions
 {
     /// <summary>
-    /// Adds the settings, the clock, the provider cache and statistics (one per app) and the aggregator (one per request).
+    /// Adds the settings, the clock, the provider cache, statistics and anomaly detector (one per app) and the aggregator (one per request).
     /// </summary>
     public static IServiceCollection AddCore(this IServiceCollection services, IConfiguration configuration)
     {
@@ -21,6 +22,7 @@ public static class CoreServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ProviderForecastCache>();
         services.AddSingleton<RequestStatistics>();
+        services.AddSingleton<PerformanceAnomalyDetector>();
         services.AddScoped<ForecastAggregator>();
 
         return services;
@@ -51,6 +53,9 @@ public static class CoreServiceCollectionExtensions
             .Validate(
                 o => o.FastBelow < o.SlowFrom,
                 "Statistics:FastBelow must be shorter than SlowFrom.")
+            .Validate(
+                o => o.Anomalies.CheckInterval <= o.Anomalies.Window,
+                "Statistics:Anomalies:CheckInterval must not be longer than Window.")
             .ValidateOnStart();
     }
 }

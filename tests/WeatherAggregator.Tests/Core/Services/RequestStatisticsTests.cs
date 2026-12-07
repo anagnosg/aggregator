@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using WeatherAggregator.Core.Configuration;
 using WeatherAggregator.Core.Models;
+using WeatherAggregator.Core.Models.Anomalies;
 using WeatherAggregator.Core.Services;
 
 namespace WeatherAggregator.Tests.Core.Services;
@@ -115,6 +116,7 @@ public sealed class RequestStatisticsTests
         Assert.Equal(5_000, provider.FailedRequests);
         Assert.Equal(10_000, provider.Fast.Count + provider.Average.Count + provider.Slow.Count);
         Assert.Equal(10_000, provider.CacheHits);
+        Assert.Equal(10_000, _statistics.GetRecentPerformance(["p"]).Single().WindowAttempts);
     }
 
     /// <summary>
@@ -129,6 +131,53 @@ public sealed class RequestStatisticsTests
 
         Assert.Equal(Start, snapshot.Since);
         Assert.Equal(Start.AddMinutes(5), snapshot.GeneratedAtUtc);
+    }
+
+    /// <summary>
+    /// Attempts older than the 5-minute window form the baseline; window and baseline add up to the totals.
+    /// </summary>
+    [Fact]
+    public void Older_attempts_form_the_baseline_and_recent_ones_the_window()
+    {
+        Record(100, succeeded: true);
+        Record(200, succeeded: false);
+        _time.Advance(TimeSpan.FromMinutes(6));
+        Record(400, succeeded: true);
+
+        var recent = _statistics.GetRecentPerformance(["p"]).Single();
+
+        Assert.Equal(new RecentPerformance("p", 1, 400, 2, 150), recent);
+        Assert.Equal(StatisticsOfP().TotalRequests, recent.WindowAttempts + recent.BaselineAttempts);
+    }
+
+    /// <summary>
+    /// As time passes, window attempts move to the baseline.
+    /// </summary>
+    [Fact]
+    public void Window_attempts_move_to_the_baseline_as_time_passes()
+    {
+        Record(100, succeeded: true);
+
+        var now = _statistics.GetRecentPerformance(["p"]).Single();
+        _time.Advance(TimeSpan.FromMinutes(5));
+        var later = _statistics.GetRecentPerformance(["p"]).Single();
+
+        Assert.Equal((1, 0), (now.WindowAttempts, now.BaselineAttempts));
+        Assert.Equal((0, 1), (later.WindowAttempts, later.BaselineAttempts));
+    }
+
+    /// <summary>
+    /// A provider with no attempts has zeros and no averages, in the order given.
+    /// </summary>
+    [Fact]
+    public void Recent_performance_of_unknown_providers_is_empty()
+    {
+        Record(100, succeeded: true);
+
+        var recent = _statistics.GetRecentPerformance(["b", "p"]);
+
+        Assert.Equal(["b", "p"], recent.Select(r => r.Provider));
+        Assert.Equal(new RecentPerformance("b", 0, null, 0, null), recent[0]);
     }
 
     /// <summary>
