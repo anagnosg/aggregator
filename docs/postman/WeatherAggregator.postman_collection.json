@@ -1,0 +1,304 @@
+{
+  "info": {
+    "_postman_id": "411590c2-7e80-4598-8109-a3158b5315a6",
+    "name": "API Aggregator — Weather Forecast",
+    "description": "Requests for the WeatherAggregator API (ASP.NET Core, .NET 10), which combines temperature (°C) and relative humidity (%) forecasts from Open-Meteo, MET Norway Locationforecast 2.0 and 7Timer CIVIL. \"Service API\" calls the running API; \"Upstream providers\" calls the providers directly for manual checks. MET Norway requires acceptance of its terms and a genuine User-Agent; Open-Meteo and 7Timer are for non-commercial use.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Service API",
+      "description": "The two endpoints of WeatherAggregator.Api. Set aggregator_base_url to the address the API listens on.",
+      "item": [
+        {
+          "name": "GET aggregated forecasts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Forecast response shape\", function () { pm.expect(data.providers).to.be.an(\"array\"); pm.expect(data.forecasts).to.be.an(\"array\"); pm.expect(data).to.not.have.property(\"partial\"); });",
+                  "pm.test(\"Provider status and retrievedAtUtc\", function () { data.providers.forEach(function (p) { pm.expect([\"fresh\", \"stale\", \"unavailable\"]).to.include(p.status); if (p.status === \"unavailable\") { pm.expect(p.retrievedAtUtc).to.be.null; } else { pm.expect(p.retrievedAtUtc).to.match(/Z$/); } }); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{aggregator_base_url}}/api/v1/forecasts?latitude={{latitude}}&longitude={{longitude}}",
+              "host": [
+                "{{aggregator_base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "forecasts"
+              ],
+              "query": [
+                {
+                  "key": "latitude",
+                  "value": "{{latitude}}"
+                },
+                {
+                  "key": "longitude",
+                  "value": "{{longitude}}"
+                }
+              ]
+            },
+            "description": "Implemented in WeatherAggregator.Api (.NET 10). Required latitude (-90..90), longitude (-180..180). Optional provider=open-meteo|met-norway|7timer, from/to UTC ISO 8601 ending Z, sort=time_asc|time_desc|temperature_asc|temperature_desc, limit=1..500 (default 100). Returns provider, forecastAtUtc, temperatureC and relativeHumidityPercent. 200 when at least one selected provider has data (including a valid empty time window), 400 invalid query, 503 PROVIDERS_UNAVAILABLE when all selected providers fail. Each provider entry has status fresh, stale or unavailable and retrievedAtUtc (null when unavailable). Provider calls are retried for transient errors with a circuit breaker. Responses are cached per provider and location (fresh for Providers:Cache:FreshTtl, or MET Norway's own expiry of at least three hours with If-Modified-Since/304); when a refresh fails, older data is returned as stale up to Providers:Cache:MaxStaleAge."
+          },
+          "response": []
+        },
+        {
+          "name": "GET outbound request statistics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Stats response shape\", function () { pm.expect(data.since).to.match(/Z$/); pm.expect(data.generatedAtUtc).to.match(/Z$/); pm.expect(data.providers).to.be.an(\"array\").that.is.not.empty; });",
+                  "pm.test(\"Provider counters are consistent\", function () { data.providers.forEach(function (p) { pm.expect(p.totalRequests).to.eql(p.successfulRequests + p.failedRequests); const b = p.buckets; pm.expect(b.fast.count + b.average.count + b.slow.count).to.eql(p.totalRequests); }); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{aggregator_base_url}}/api/v1/stats",
+              "host": [
+                "{{aggregator_base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "stats"
+              ]
+            },
+            "description": "Implemented in WeatherAggregator.Api (.NET 10). Always 200, no query parameters. In-memory statistics per instance since it started (since), reset on restart. Per provider: totalRequests (every real outbound HTTP attempt, each retry counted), successfulRequests (2xx and 304), failedRequests (other status, attempt timeout, network error), averageResponseTimeMs (all attempts, up to the whole body, 1 decimal), performance (fast/average/slow of the average), buckets fast < 100 ms, average 100–199 ms, slow >= 200 ms (limits from Statistics:FastBelow and Statistics:SlowFrom), and cacheHits (requests answered from fresh cached data, not outbound). Calls skipped by an open circuit breaker are not counted. Every registered provider is listed, with zeros before its first call."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Upstream providers",
+      "description": "Direct provider requests for manual contract checks.",
+      "item": [
+        {
+          "name": "Open-Meteo — temperature and humidity",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Temperature and humidity forecast arrays exist\", function () { pm.expect(data.hourly.time).to.be.an(\"array\").that.is.not.empty; pm.expect(data.hourly.temperature_2m).to.have.lengthOf(data.hourly.time.length); pm.expect(data.hourly.relative_humidity_2m).to.have.lengthOf(data.hourly.time.length); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://api.open-meteo.com/v1/forecast?latitude={{latitude}}&longitude={{longitude}}&hourly=temperature_2m,relative_humidity_2m&temperature_unit=celsius&timezone=UTC",
+              "protocol": "https",
+              "host": [
+                "api",
+                "open-meteo",
+                "com"
+              ],
+              "path": [
+                "v1",
+                "forecast"
+              ],
+              "query": [
+                {
+                  "key": "latitude",
+                  "value": "{{latitude}}"
+                },
+                {
+                  "key": "longitude",
+                  "value": "{{longitude}}"
+                },
+                {
+                  "key": "hourly",
+                  "value": "temperature_2m,relative_humidity_2m"
+                },
+                {
+                  "key": "temperature_unit",
+                  "value": "celsius"
+                },
+                {
+                  "key": "timezone",
+                  "value": "UTC"
+                }
+              ]
+            },
+            "description": "Selected no-key provider. Requests the two common forecast measures for this exercise: temperature_2m in °C and relative_humidity_2m in %. https://open-meteo.com/en/docs"
+          },
+          "response": []
+        },
+        {
+          "name": "MET Norway — Locationforecast compact",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Temperature and humidity forecast points exist\", function () { pm.expect(data.properties.timeseries).to.be.an(\"array\").that.is.not.empty; const details = data.properties.timeseries[0].data.instant.details; pm.expect(details).to.have.property(\"air_temperature\"); pm.expect(details).to.have.property(\"relative_humidity\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "User-Agent",
+                "value": "{{met_user_agent}}"
+              }
+            ],
+            "url": {
+              "raw": "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat={{latitude}}&lon={{longitude}}",
+              "protocol": "https",
+              "host": [
+                "api",
+                "met",
+                "no"
+              ],
+              "path": [
+                "weatherapi",
+                "locationforecast",
+                "2.0",
+                "compact"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "{{latitude}}"
+                },
+                {
+                  "key": "lon",
+                  "value": "{{longitude}}"
+                }
+              ]
+            },
+            "description": "Selected no-key provider. Locationforecast compact provides air_temperature in °C and relative_humidity in % in instant.details. Requires genuine User-Agent, human acceptance of MET Norway terms and caching per Expires/Last-Modified. https://api.met.no/doc/locationforecast/HowTO"
+          },
+          "response": []
+        },
+        {
+          "name": "7Timer — CIVIL forecast (no key)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Temperature and humidity forecast points exist\", function () { pm.expect(data.product).to.eql(\"civil\"); pm.expect(data.dataseries).to.be.an(\"array\").that.is.not.empty; pm.expect(data.dataseries[0]).to.have.property(\"temp2m\"); pm.expect(data.dataseries[0]).to.have.property(\"rh2m\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://www.7timer.info/bin/api.pl?lon={{longitude}}&lat={{latitude}}&product=civil&output=json",
+              "protocol": "https",
+              "host": [
+                "www",
+                "7timer",
+                "info"
+              ],
+              "path": [
+                "bin",
+                "api.pl"
+              ],
+              "query": [
+                {
+                  "key": "lon",
+                  "value": "{{longitude}}"
+                },
+                {
+                  "key": "lat",
+                  "value": "{{latitude}}"
+                },
+                {
+                  "key": "product",
+                  "value": "civil"
+                },
+                {
+                  "key": "output",
+                  "value": "json"
+                }
+              ]
+            },
+            "description": "Selected no-key provider. CIVIL forecast provides temp2m in °C and rh2m as a percentage string (for example 70%), which the adapter parses into relativeHumidityPercent. Other quantities are outside this exercise's common model. 7Timer permits non-commercial use and asks developers to notify it. https://www.7timer.info/doc.php"
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "aggregator_base_url",
+      "value": "http://localhost:5000"
+    },
+    {
+      "key": "latitude",
+      "value": "37.9838"
+    },
+    {
+      "key": "longitude",
+      "value": "23.7275"
+    },
+    {
+      "key": "met_user_agent",
+      "value": "aggregator/0.1 (https://github.com/anagnosg/aggregator)"
+    }
+  ]
+}

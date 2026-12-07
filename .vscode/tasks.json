@@ -1,0 +1,21 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build WeatherAggregator.Api",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "${workspaceFolder}/src/WeatherAggregator.Api/WeatherAggregator.Api.csproj"],
+      "problemMatcher": "$msCompile",
+      "group": "build"
+    },
+    {
+      "label": "test WeatherAggregator",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["test", "${workspaceFolder}/WeatherAggregator.slnx"],
+      "problemMatcher": "$msCompile",
+      "group": "test"
+    }
+  ]
+}

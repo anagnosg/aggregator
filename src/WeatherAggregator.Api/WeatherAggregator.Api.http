@@ -1,0 +1,11 @@
+@WeatherAggregator.Api_HostAddress = http://localhost:5144
+
+GET {{WeatherAggregator.Api_HostAddress}}/api/v1/forecasts?latitude=37.9838&longitude=23.7275&provider=open-meteo&limit=5
+Accept: application/json
+
+###
+
+GET {{WeatherAggregator.Api_HostAddress}}/api/v1/stats
+Accept: application/json
+
+###
