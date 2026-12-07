@@ -2,7 +2,7 @@
 
 ASP.NET Core 10 API that retrieves temperature and relative humidity forecasts from Open-Meteo, MET Norway Locationforecast, and 7Timer concurrently.
 
-One request returns the forecasts of all three providers for a location as a single list that can be filtered and sorted, so the providers can be compared at the same UTC time. A second endpoint reports, per provider, the outbound requests and their response times. Both endpoints require a JWT access token from a separate token service, `WeatherAggregator.Auth`, built on Duende IdentityServer.
+One request returns the forecasts of all three providers for a location as a single list that can be filtered and sorted, so the providers can be compared at the same UTC time. A second endpoint reports, per provider, the outbound requests and their response times, and a background check logs when a provider becomes much slower than usual. Both endpoints require a JWT access token from a separate token service, `WeatherAggregator.Auth`, built on Duende IdentityServer.
 
 ## Overview
 
@@ -255,7 +255,7 @@ MET Norway sets its own expiry, in every environment, as its terms require: the 
 - **`cacheHits`** counts requests answered from fresh cached data without an outbound call.
 - Every registered provider is listed, with zeros before its first call.
 
-**Thread safety.** Many requests record at the same time. Each provider has its own counters behind a lock, so an attempt updates its bucket, its total time and its success or failure count together. A snapshot copies each provider's counters under the same lock, so `totalRequests` always equals `successfulRequests + failedRequests` and the bucket counts. The providers are kept in a `ConcurrentDictionary`. The statistics service is a singleton, and `since` is set when the application starts.
+**Thread safety.** Many requests record at the same time. Each provider has its own counters behind a lock, so an attempt updates its bucket, its total time, its success or failure count and the recent window of the anomaly check together. A snapshot copies each provider's counters under the same lock, so `totalRequests` always equals `successfulRequests + failedRequests` and the bucket counts. The providers are kept in a `ConcurrentDictionary`. The statistics service is a singleton, and `since` is set when the application starts.
 
 ## Performance anomalies
 
@@ -295,17 +295,19 @@ dotnet test WeatherAggregator.slnx
 
 | Project | Contents | Depends on |
 | --- | --- | --- |
-| `WeatherAggregator.Api` | Controllers, DTOs exchanged with clients, FluentValidation validators, error handling, model binding, JSON settings, JWT bearer authentication, `Program.cs` | Core, Infrastructure |
-| `WeatherAggregator.Core` | Models (`ForecastPoint`, query and result records, enums), `IWeatherProvider`, `ForecastAggregator`, `ProviderForecastCache`, `RequestStatistics` | — |
+| `WeatherAggregator.Api` | Controllers, DTOs exchanged with clients, FluentValidation validators, error handling, model binding, JSON settings, JWT bearer authentication, the background anomaly check, `Program.cs` | Core, Infrastructure |
+| `WeatherAggregator.Core` | Models (`ForecastPoint`, query and result records, enums), `IWeatherProvider`, `ForecastAggregator`, `ProviderForecastCache`, `RequestStatistics`, `PerformanceAnomalyDetector` | — |
 | `WeatherAggregator.Infrastructure` | Provider adapters with typed response models, HTTP clients, the statistics handler, provider options | Core |
 | `WeatherAggregator.Tests` | Unit and HTTP integration tests, in folders that follow `src`; no live calls | Api |
 | `WeatherAggregator.Auth` | The token service (Duende IdentityServer), in its own solution `auth/WeatherAggregator.Auth.slnx` | — |
+
+The files of the anomaly check are in `Anomalies` folders in `WeatherAggregator.Api`, `WeatherAggregator.Core` and the tests.
 
 To add a provider, implement `IWeatherProvider` in `Infrastructure/Providers/<Name>/`, with a `ProviderKey` constant that `Key` returns, and add one `AddProvider<T>` line in `InfrastructureServiceCollectionExtensions`. The aggregator, the provider filter, the cache, the statistics and the responses pick it up without other changes.
 
 ## Configuration
 
-Provider settings live in the `Providers` section of `appsettings.json`, the statistics buckets in `Statistics`, and the token check in `Authentication`. `appsettings.Development.json` overrides them for local development.
+Provider settings live in the `Providers` section of `appsettings.json`, the statistics buckets and the anomaly check in `Statistics`, and the token check in `Authentication`. `appsettings.Development.json` overrides them for local development.
 
 | Setting | Production default | Development | Rule |
 | --- | --- | --- | --- |
