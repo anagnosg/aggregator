@@ -5,7 +5,7 @@ using WeatherAggregator.Api.Dtos;
 namespace WeatherAggregator.Api.ErrorHandling;
 
 /// <summary>
-/// Writes an <see cref="ErrorResponse"/> for error statuses that have no body, such as 404 and 405.
+/// Writes an <see cref="ErrorResponse"/> for error statuses that have no body, such as 401, 404 and 405.
 /// </summary>
 public static class StatusCodeErrors
 {
@@ -22,10 +22,11 @@ public static class StatusCodeErrors
     }
 
     /// <summary>
-    /// 404 and 405 have their own codes; others are <c>HTTP_ERROR</c>.
+    /// 401, 404 and 405 have their own codes; others are <c>HTTP_ERROR</c>.
     /// </summary>
     private static Error ToError(int statusCode) => statusCode switch
     {
+        StatusCodes.Status401Unauthorized => Errors.Unauthorized,
         StatusCodes.Status404NotFound => Errors.NotFound,
         StatusCodes.Status405MethodNotAllowed => Errors.MethodNotAllowed,
         _ => Errors.HttpError(ReasonPhrases.GetReasonPhrase(statusCode)),
