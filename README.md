@@ -332,25 +332,8 @@ Provider settings live in the `Providers` section of `appsettings.json`, the sta
 | `Authentication:Authority` | none | `http://localhost:5001` | Required, an absolute http or https URL; the token service. HTTPS outside Development. |
 | `Authentication:Audience` | `weather-aggregator` | inherited | Required; the audience tokens must carry. |
 
-Settings are validated at startup: an invalid value stops the API with a message naming the setting. Override any value with an environment variable that uses `__` as the separator, for example `Providers__Cache__FreshTtl=00:05:00`. None of the current providers needs an API key. Any future key or other secret belongs in user secrets or environment variables, never in the repository.
+Settings are validated at startup: an invalid value stops the API with a message naming the setting.
 
-## Provider terms and limits
-
-None of the providers needs an API key. Their terms and limits, as documented on 2026-12-05:
-
-| | Open-Meteo | MET Norway | 7Timer |
-| --- | --- | --- | --- |
-| Use | Non-commercial on the free API ([terms](https://open-meteo.com/en/terms)) | Open data under its terms ([terms](https://api.met.no/doc/TermsOfService)) | Non-commercial; asks developers to notify it ([doc](https://www.7timer.info/doc.php)) |
-| Rate limit | Under 600 per minute, 5,000 per hour, 10,000 per day, per IP | Under 20 requests per second; above that `429` | Not stated |
-| Identification | None | An identifying `User-Agent` is required; without one, `403` | None |
-| Caching rules | Not stated | No new request before `Expires`; `If-Modified-Since` when data is cached; at least 3 hours between requests outside the Nordics | Not stated |
-| Attribution | CC BY 4.0, "Weather data by Open-Meteo.com" | CC BY 4.0 | Not required |
-
-How the API respects them:
-
-- **Fewer calls.** The cache answers repeated requests for the same location, and concurrent requests share one outbound call. In production data stays fresh for 30 minutes, within the update rate of every provider.
-- **MET Norway.** The adapter sends `Providers:MetNorway:UserAgent`, accepts gzip, waits for the later of `Expires` and 3 hours, and then asks with `If-Modified-Since` (see [Cache](#cache)). The developer must read and accept MET's terms and set a genuine identifier before using the live integration.
-- **Rate limits.** `429` is retried with backoff and a `Retry-After` header is respected. If a provider keeps failing, the circuit breaker stops calling it for a while.
-- **Permanent errors** such as `403` are not retried.
+## Data sources
 
 Weather data by [Open-Meteo.com](https://open-meteo.com/) and [MET Norway](https://api.met.no/), both under CC BY 4.0, and by [7Timer](https://www.7timer.info/).
