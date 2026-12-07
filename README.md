@@ -7,17 +7,18 @@ One request returns the forecasts of all three providers for a location as a sin
 ## Overview
 
 ```mermaid
-flowchart LR
+flowchart TD
     Client -->|GET /api/v1/forecasts| Forecasts[ForecastsController<br/>validation]
-    Forecasts --> Aggregator[ForecastAggregator<br/>filter, sort, limit]
-    Aggregator -->|one call per provider, in parallel| Cache[ProviderForecastCache<br/>fresh, stale, one call per key]
-    Cache -->|not fresh| Adapter[Provider adapter<br/>Open-Meteo, MET Norway, 7Timer]
-    Adapter --> Pipeline[Resilience pipeline<br/>retries, timeouts, circuit breaker]
-    Pipeline --> Recorder[RequestStatisticsHandler<br/>times every attempt]
-    Recorder --> External[(External APIs)]
-    Recorder --> Statistics[RequestStatistics<br/>in memory]
-    Cache -->|fresh hit| Statistics
     Client -->|GET /api/v1/stats| Stats[StatsController]
+    Forecasts --> Aggregator[ForecastAggregator<br/>filter, sort, limit]
+    Aggregator -->|in parallel, per provider| Cache[ProviderForecastCache<br/>fresh, stale, one call per key]
+    Cache -->|not fresh| Outbound
+    subgraph Outbound [Outbound call]
+        direction LR
+        Adapter[Provider adapter<br/>Open-Meteo, MET Norway, 7Timer] --> Pipeline[Resilience pipeline<br/>retries, timeouts, breaker] --> Recorder[RequestStatisticsHandler<br/>times every attempt] --> External[(External APIs)]
+    end
+    Outbound -->|every attempt| Statistics[RequestStatistics<br/>in memory]
+    Cache -->|fresh hit| Statistics
     Stats --> Statistics
 ```
 
