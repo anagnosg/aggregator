@@ -271,9 +271,9 @@ The start of an anomaly is logged once as a `Warning`, and its end as `Informati
 From a local run with a 1-minute window, where a proxy delayed Open-Meteo by 0.6 s for a few calls:
 
 ```text
-warn: WeatherAggregator.Api.BackgroundServices.PerformanceAnomalyMonitor[2]
+warn: WeatherAggregator.Api.BackgroundServices.Anomalies.PerformanceAnomalyMonitor[2]
       Performance anomaly for open-meteo: 652.8 ms average over the last 00:01:00 (7 attempts), 742% above its usual 77.5 ms (25 attempts).
-info: WeatherAggregator.Api.BackgroundServices.PerformanceAnomalyMonitor[3]
+info: WeatherAggregator.Api.BackgroundServices.Anomalies.PerformanceAnomalyMonitor[3]
       Performance of open-meteo is back to normal.
 ```
 
